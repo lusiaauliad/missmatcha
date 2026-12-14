@@ -7,3 +7,9 @@ desktop.ini
 .vscode/
 .idea/
 *.swp
+
+# Environment & local dev runtime data
+.env
+.env.local
+.data/
+node_modules/

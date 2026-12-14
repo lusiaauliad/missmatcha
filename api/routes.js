@@ -1,7 +1,5 @@
-// Vercel Serverless Function: Server-side proxy for Google Routes API v2.
-// Keeps GOOGLE_ROUTES_SERVER_KEY private on the server without exposing it to the browser.
-
-export default async function handler(req, res) {
+// Server-side proxy for Google Routes API v2 (keeps server key private)
+module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
@@ -32,12 +30,8 @@ export default async function handler(req, res) {
         "X-Goog-FieldMask": "routes.duration,routes.distanceMeters"
       },
       body: JSON.stringify({
-        origin: {
-          location: { latLng: { latitude: origin.lat, longitude: origin.lng } }
-        },
-        destination: {
-          location: { latLng: { latitude: destination.lat, longitude: destination.lng } }
-        },
+        origin: { location: { latLng: { latitude: origin.lat, longitude: origin.lng } } },
+        destination: { location: { latLng: { latitude: destination.lat, longitude: destination.lng } } },
         travelMode: "DRIVE",
         routingPreference: "TRAFFIC_AWARE",
         units: "METRIC"
@@ -67,4 +61,4 @@ export default async function handler(req, res) {
   } catch (err) {
     return res.status(500).json({ error: "Internal routing error", message: err.message });
   }
-}
+};

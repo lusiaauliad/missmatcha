@@ -16,6 +16,31 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <link rel="stylesheet" href="style.css">
+  <style>
+    .track-order-link { border: 0; background: transparent; color: var(--forest); cursor: pointer; font: inherit; font-weight: 700; padding: 0; }
+    .track-order-link:hover { color: var(--pink); }
+    .order-tracker-modal { max-width: 620px; max-height: 90vh; overflow-y: auto; }
+    .tracker-order-card, .tracker-items-card { background: #fffdf6; border: 1px solid #e8e4d4; border-radius: 16px; padding: 16px; margin: 14px 0; }
+    .tracker-order-id { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #355b42; }
+    .tracker-order-id small { display: block; color: #797b68; font-size: 10px; letter-spacing: 1px; }
+    .tracker-order-id strong { font-size: 18px; }
+    .tracker-pending, .tracker-success { border-radius: 12px; padding: 14px; text-align: center; font-weight: 700; }
+    .tracker-pending { background: #fff4d8; color: #876316; }
+    .tracker-success { background: #e8f5e9; border: 1px solid #b5d7b6; color: #1b5e20; }
+    .tracker-items-card h3 { margin: 0 0 8px; color: #355b42; font-size: 15px; }
+    #trackerItems { list-style: none; padding: 0; margin: 0; }
+    #trackerItems li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #eee9dc; font-size: 13px; }
+    #trackerItems li:last-child { border-bottom: 0; }
+    .tracker-steps { display: grid; grid-template-columns: repeat(4, 1fr); list-style: none; padding: 0; margin: 22px 0 10px; }
+    .tracker-steps li { position: relative; text-align: center; color: #969889; font-size: 11px; padding: 0 4px; }
+    .tracker-steps li:not(:last-child)::after { content: ""; height: 3px; background: #dedfce; position: absolute; top: 15px; left: 60%; right: -40%; }
+    .tracker-steps .step-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; margin: 0 auto 8px; border-radius: 50%; background: #e5e6db; color: #777968; font-weight: 700; }
+    .tracker-steps li.is-complete, .tracker-steps li.is-current { color: #315d3d; font-weight: 700; }
+    .tracker-steps li.is-complete .step-dot, .tracker-steps li.is-current .step-dot { background: #6b965b; color: white; }
+    .tracker-steps li.is-complete:not(:last-child)::after { background: #6b965b; }
+    #trackerMessage { color: #777968; font-size: 12px; text-align: center; min-height: 18px; }
+    @media(max-width: 520px) { .tracker-steps li { font-size: 9px; } }
+  </style>
 <!-- Google Analytics -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-2MTSYZH623"></script>
 <script>
@@ -44,6 +69,7 @@
       <a href="#shop" data-page="shop">Shop</a>
       <a href="#review" data-page="review">Review</a>
       <a href="#contact" data-page="contact">Contact</a>
+      <button type="button" class="track-order-link" id="trackOrderButton">Lacak Pesanan</button>
     </nav>
 
     <div class="header-icons">
@@ -370,7 +396,8 @@
       <p class="hint">Scan QRIS di bawah ini dengan BCA, Mandiri, BRI, BNI, GoPay, OVO, Dana, atau ShopeePay.</p>
       
       <div class="qris-box">
-        <img id="qrisImage" src="images/qris.png" alt="Miss Matcha QRIS">
+        <div id="dynamicQrisBox" style="display:flex; justify-content:center; margin: 12px 0;"></div>
+        <img id="qrisImage" src="images/qris.png" alt="Miss Matcha QRIS" style="display:none;">
         <div id="qrisPlaceholder">QRIS belum tersedia.</div>
         <a id="downloadQris" class="download-qris-btn" href="images/qris.png" download="QRIS-MissMatcha.png">⬇ Unduh QRIS untuk Bayar di HP</a>
       </div>
@@ -399,102 +426,45 @@
       </div>
 
       <div class="disclaimer-box" style="margin:10px 0 14px;text-align:left;">
-        <b>ℹ️ Informasi QRIS Statis & Integrasi:</b>
-        <p style="margin:4px 0 0;">Saat ini pembayaran menggunakan <b>QRIS Statis Miss Matcha</b> (nominal transfer perlu disesuaikan manual sesuai Total Pembayaran di atas dan dikonfirmasi via WhatsApp). Integrasi <b>Payment Gateway QRIS Dinamis</b> (Midtrans/Xendit) memerlukan konfigurasi kredensial server sebelum verifikasi otomatis aktif.</p>
+        <b>ℹ️ Informasi QRIS Otomatis:</b>
+        <p style="margin:4px 0 0;">Nominal total pembayaran di atas akan <b>otomatis terisi</b> saat QRIS di-scan melalui m-Banking atau e-Wallet. Setelah transfer, silakan konfirmasi melalui WhatsApp agar pesanan segera diproses.</p>
       </div>
       <button class="button pink full" id="confirmPayment">Konfirmasi via WhatsApp 📲</button>
+      <button class="button outline full" id="checkPaymentStatusButton" type="button" style="margin-top:10px;">Cek Status Pembayaran</button>
     </div>
   </div>
 
-  <!-- ADMIN DASHBOARD MODAL -->
-  <div class="overlay" id="adminOverlay">
-    <div class="modal admin-modal">
-      <div class="admin-header">
-        <div>
-          <small class="eyebrow">INTERNAL MANAGEMENT</small>
-          <h2>Admin Dashboard</h2>
+  <div class="overlay" id="orderTrackerOverlay">
+    <div class="modal order-tracker-modal">
+      <button class="close" data-close="orderTrackerOverlay" aria-label="Tutup">×</button>
+      <small class="eyebrow">LIVE ORDER TRACKER</small>
+      <h2>Lacak Pesanan</h2>
+      <div class="tracker-order-card">
+        <div class="tracker-order-id">
+          <div><small>ID PESANAN</small><strong id="trackerOrderId">#MM-000000</strong></div>
+          <span id="trackerCurrentStatus">Pending</span>
         </div>
-        <button class="close" data-close="adminOverlay">×</button>
       </div>
-
-      <div class="admin-tabs">
-        <button type="button" class="admin-tab active" data-tab="orders">Daftar Pesanan (<span id="adminOrdersCount">0</span>)</button>
-        <button type="button" class="admin-tab" data-tab="settings">Pengaturan Ongkir & Maps API</button>
+      <div class="tracker-pending" id="trackerPending">Menunggu verifikasi pembayaran · Pending</div>
+      <div class="tracker-success" id="trackerPaymentSuccess" hidden>Payment Success! Pembayaran Terverifikasi</div>
+      <div id="trackerProgress" hidden>
+        <ol class="tracker-steps" aria-label="Progress pesanan">
+          <li data-step="0"><span class="step-dot">1</span><span>Payment Success</span></li>
+          <li data-step="1"><span class="step-dot">2</span><span>Matcha Sedang Dibuat</span></li>
+          <li data-step="2"><span class="step-dot">3</span><span id="trackerDeliveryLabel">Dalam Pengiriman Gojek / Siap Diambil</span></li>
+          <li data-step="3"><span class="step-dot">4</span><span>Pesanan Sampai</span></li>
+        </ol>
       </div>
-
-      <!-- Tab 1: Orders -->
-      <div id="adminTabOrders" class="admin-tab-content">
-        <div class="admin-filter-bar">
-          <label>Filter Status:
-            <select id="adminStatusFilter">
-              <option value="all">Semua Status</option>
-              <option value="Pending Payment">Pending Payment</option>
-              <option value="Payment Verified">Payment Verified</option>
-              <option value="Processing">Processing</option>
-              <option value="Ready for Pickup / Ready for Delivery">Ready for Pickup / Ready for Delivery</option>
-              <option value="On Delivery">On Delivery</option>
-              <option value="Completed">Completed</option>
-              <option value="Cancelled">Cancelled</option>
-            </select>
-          </label>
-          <button type="button" id="adminRefreshBtn" class="button outline small-btn">🔄 Refresh</button>
-        </div>
-
-        <div id="adminOrdersList" class="admin-orders-list"></div>
+      <div class="tracker-items-card">
+        <h3>Ringkasan Pesanan</h3>
+        <ul id="trackerItems"><li>Memuat pesanan...</li></ul>
       </div>
-
-      <!-- Tab 2: Settings -->
-      <div id="adminTabSettings" class="admin-tab-content" style="display:none;">
-        <form id="adminSettingsForm">
-          <div class="settings-group">
-            <h3>Konfigurasi Tarif Ongkos Kirim (Semarang)</h3>
-            <p class="hint">Tarif internal otomatis dihitung berdasarkan jarak berkendara dari lokasi operasional Tembalang, Semarang.</p>
-            
-            <div class="rate-grid">
-              <label>0 – 3 km (Rp)
-                <input type="number" id="rateTier1" required min="0" step="1000">
-              </label>
-              <label>> 3 – 6 km (Rp)
-                <input type="number" id="rateTier2" required min="0" step="1000">
-              </label>
-              <label>> 6 – 9 km (Rp)
-                <input type="number" id="rateTier3" required min="0" step="1000">
-              </label>
-              <label>> 9 – 12 km (Rp)
-                <input type="number" id="rateTier4" required min="0" step="1000">
-              </label>
-              <label>> 12 – 15 km (Rp)
-                <input type="number" id="rateTier5" required min="0" step="1000">
-              </label>
-              <label>Batas Maksimal Radius (km)
-                <input type="number" id="rateMaxKm" required min="1" max="50" step="1" value="15">
-              </label>
-            </div>
-          </div>
-
-          <div class="settings-group">
-            <h3>Konfigurasi Google Maps API</h3>
-            <p class="hint">Masukkan Google Maps Browser Key (opsional untuk uji coba lokal; untuk produksi gunakan environment variable <code>GOOGLE_MAPS_BROWSER_KEY</code> dan <code>GOOGLE_ROUTES_SERVER_KEY</code> di Vercel).</p>
-            <label>Google Maps Browser API Key (Opsional)
-              <input type="text" id="adminGmapsKey" placeholder="AIzaSy...">
-            </label>
-            <small class="hint">Jika tidak dikonfigurasi, sistem otomatis menggunakan Interactive OpenStreetMap + OSRM road routing engine tanpa memblokir checkout.</small>
-          </div>
-
-          <div class="settings-group">
-            <h3>Status Integrasi Produksi</h3>
-            <div id="integrationStatusList" class="disclaimer-box" style="margin:0;">
-              <p>Memeriksa konfigurasi server...</p>
-            </div>
-          </div>
-
-          <button type="submit" class="button pink">Simpan Pengaturan</button>
-        </form>
-      </div>
+      <p id="trackerMessage" role="status" aria-live="polite"></p>
     </div>
   </div>
 
   <div class="toast" id="toast"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="script.js"></script>
   <script>
   window.va = window.va || function () {

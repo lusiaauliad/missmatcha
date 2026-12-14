@@ -1,11 +1,23 @@
-const WHATSAPP = "62895358350088";
+let WHATSAPP = "62895358350088";
 
-const PRODUCTS = [
+let PRODUCTS = [
+  {
+    id: "original",
+    name: "Miss Matcha Original",
+    category: "drink",
+    size: "250 ml",
+    price: 22000,
+    stock_qty: 30,
+    description: "Signature ceremonial grade pure matcha drink in a 250 ml ready-to-drink can.",
+    image: "images/pure-matcha.jpg"
+  },
   {
     id: "latte",
     name: "Matcha Latte",
     category: "drink",
+    size: "250 ml",
     price: 22000,
+    stock_qty: 30,
     description: "Our signature creamy matcha latte for your everyday matcha moment.",
     image: "images/matcha-latte.jpg"
   },
@@ -13,7 +25,9 @@ const PRODUCTS = [
     id: "strawberry",
     name: "Matcha Strawberry",
     category: "drink",
+    size: "250 ml",
     price: 25000,
+    stock_qty: 25,
     description: "A lovely combination of sweet strawberry and authentic matcha.",
     image: "images/matcha-strawberry.jpg"
   },
@@ -21,7 +35,9 @@ const PRODUCTS = [
     id: "choco",
     name: "Matcha Choco",
     category: "drink",
+    size: "250 ml",
     price: 24000,
+    stock_qty: 25,
     description: "Rich chocolate blended harmoniously with authentic pure matcha.",
     image: "images/matcha-choco.jpg"
   },
@@ -29,7 +45,9 @@ const PRODUCTS = [
     id: "ube",
     name: "Matcha Ube",
     category: "drink",
+    size: "250 ml",
     price: 25000,
+    stock_qty: 25,
     description: "A delightful fusion of sweet creamy ube and authentic matcha.",
     image: "images/matcha-ube.jpg"
   }
@@ -47,6 +65,10 @@ let cart = JSON.parse(localStorage.getItem("mmCart") || "[]");
 let customer = JSON.parse(localStorage.getItem("mmCustomer") || "null");
 let currentOrder = null;
 let currentFilter = "all";
+let trackerPollInterval = null;
+let trackerBannerTimeout = null;
+let trackerOrder = null;
+let trackerHasPaid = false;
 
 function saveCart() {
   localStorage.setItem("mmCart", JSON.stringify(cart));
@@ -67,9 +89,143 @@ function openModal(id) {
 
 function closeModal(id) {
   $("#" + id).classList.remove("show");
+  if (id === "orderTrackerOverlay") {
+    clearInterval(trackerPollInterval);
+    trackerPollInterval = null;
+    clearTimeout(trackerBannerTimeout);
+    trackerBannerTimeout = null;
+  }
   if (!document.querySelector(".overlay.show")) {
     document.body.style.overflow = "";
   }
+}
+
+function renderTrackerProgress(order) {
+  const status = order.order_status || "Pending";
+  const stepIndex = status === "Processing" ? 1
+    : ["Out for Delivery", "Ready for Pickup", "Shipped"].includes(status) ? 2
+    : status === "Completed" ? 3
+    : 0;
+  const deliveryLabel = $("#trackerDeliveryLabel");
+  deliveryLabel.textContent = status === "Ready for Pickup" || order.method === "Pickup"
+    ? "Siap Diambil"
+    : status === "Out for Delivery" || order.method === "Delivery" ? "Dalam Pengiriman Gojek" : "Dalam Pengiriman Gojek / Siap Diambil";
+
+  document.querySelectorAll("#trackerProgress [data-step]").forEach(step => {
+    const index = Number(step.dataset.step);
+    step.classList.toggle("is-complete", index < stepIndex);
+    step.classList.toggle("is-current", index === stepIndex);
+  });
+}
+
+function renderTrackerOrder(order) {
+  trackerOrder = order;
+  $("#trackerOrderId").textContent = "#" + order.id;
+  $("#trackerCurrentStatus").textContent = order.order_status || "Pending";
+
+  if ((order.payment_status === "Paid" || order.order_status === "Completed") &&
+      (cart.length || localStorage.getItem("mmCart") !== "[]")) {
+    cart = [];
+    saveCart();
+  }
+
+  const itemList = $("#trackerItems");
+  itemList.textContent = "";
+  (order.items || []).forEach(item => {
+    const row = document.createElement("li");
+    const name = document.createElement("span");
+    const amount = document.createElement("span");
+    name.textContent = `${item.product_name || "Matcha"} ×${item.quantity || 1}`;
+    amount.textContent = item.subtotal == null ? "" : money(item.subtotal);
+    row.append(name, amount);
+    itemList.appendChild(row);
+  });
+  if (!itemList.children.length) {
+    const emptyRow = document.createElement("li");
+    emptyRow.textContent = "Rincian item tidak tersedia.";
+    itemList.appendChild(emptyRow);
+  }
+
+  if (order.payment_status === "Paid") {
+    $("#trackerPending").hidden = true;
+    if (!trackerHasPaid) {
+      trackerHasPaid = true;
+      $("#trackerPaymentSuccess").hidden = false;
+      $("#trackerProgress").hidden = true;
+      clearTimeout(trackerBannerTimeout);
+      trackerBannerTimeout = setTimeout(() => {
+        $("#trackerPaymentSuccess").hidden = true;
+        $("#trackerProgress").hidden = false;
+        renderTrackerProgress(trackerOrder || order);
+        trackerBannerTimeout = null;
+      }, 2500);
+    } else if (!trackerBannerTimeout) {
+      $("#trackerPaymentSuccess").hidden = true;
+      $("#trackerProgress").hidden = false;
+      renderTrackerProgress(order);
+    }
+  } else {
+    $("#trackerPending").hidden = false;
+    $("#trackerPaymentSuccess").hidden = true;
+    $("#trackerProgress").hidden = true;
+  }
+}
+
+async function pollTrackedOrder(orderId) {
+  try {
+    const response = await fetch(`/api/orders?orderId=${encodeURIComponent(orderId)}&_t=${Date.now()}`, {
+      cache: "no-store"
+    });
+    const data = await response.json();
+    if (!response.ok || !data.order) {
+      $("#trackerMessage").textContent = data.error || "Status pesanan belum dapat dimuat. Coba lagi.";
+      return;
+    }
+    renderTrackerOrder(data.order);
+    $("#trackerMessage").textContent = "Status diperbarui otomatis setiap 4 detik.";
+  } catch (error) {
+    console.error("Gagal memuat status pesanan:", error);
+    $("#trackerMessage").textContent = "Koneksi bermasalah. Status pesanan akan dicoba kembali.";
+  }
+}
+
+function getLastOrderId() {
+  const savedId = localStorage.getItem("mmLastOrderId");
+  if (savedId) return savedId.replace(/^#/, "").trim();
+  try {
+    const lastOrder = JSON.parse(localStorage.getItem("mmLastOrder") || "null");
+    return String(lastOrder && lastOrder.id || "").replace(/^#/, "").trim();
+  } catch (error) {
+    console.error("Gagal membaca pesanan terakhir:", error);
+    return "";
+  }
+}
+
+function openOrderTracker(orderId) {
+  const cleanId = String(orderId || getLastOrderId()).replace(/^#/, "").trim();
+  if (!cleanId) {
+    showToast("Belum ada pesanan untuk dilacak.");
+    return;
+  }
+
+  localStorage.setItem("mmLastOrderId", cleanId);
+  clearInterval(trackerPollInterval);
+  clearTimeout(trackerBannerTimeout);
+  trackerPollInterval = null;
+  trackerBannerTimeout = null;
+  trackerHasPaid = false;
+  trackerOrder = null;
+  $("#trackerOrderId").textContent = "#" + cleanId;
+  $("#trackerCurrentStatus").textContent = "Pending";
+  $("#trackerPending").hidden = false;
+  $("#trackerPaymentSuccess").hidden = true;
+  $("#trackerProgress").hidden = true;
+  $("#trackerItems").innerHTML = "<li>Memuat pesanan...</li>";
+  $("#trackerMessage").textContent = "";
+  closeModal("paymentOverlay");
+  openModal("orderTrackerOverlay");
+  pollTrackedOrder(cleanId);
+  trackerPollInterval = setInterval(() => pollTrackedOrder(cleanId), 4000);
 }
 
 function imageHTML(product, className = "product-photo") {
@@ -298,18 +454,23 @@ function shopPage() {
         ` : ""}
 
         <div class="product-grid">
-          ${products.map(product => `
+          ${products.map(product => {
+            const outOfStock = typeof product.stock_qty === "number" && product.stock_qty <= 0;
+            return `
             <article class="product-card">
               ${imageHTML(product)}
               <div class="product-info">
-                <small>${product.category === "drink" ? "MATCHA DRINK" : "MATCHA POWDER"}</small>
+                <small>${product.category === "drink" ? `MATCHA DRINK · ${product.size || "250 ml"}` : `${product.category.toUpperCase()} · ${product.size || ""}`}</small>
                 <h3>${product.name}</h3>
                 <p>${product.description}</p>
                 <span class="price">${money(product.price)}</span>
-                <button class="button pink" data-product="${product.id}">View Product ↗</button>
+                <button class="button ${outOfStock ? "outline" : "pink"}" data-product="${product.id}">
+                  ${outOfStock ? "Stok Habis" : "View Product ↗"}
+                </button>
               </div>
             </article>
-          `).join("")}
+          `;
+          }).join("")}
         </div>
       </div>
     </section>
@@ -437,13 +598,15 @@ function openProduct(id) {
   if (!product) return;
 
   const isDrink = product.category === "drink";
+  const maxStock = typeof product.stock_qty === "number" ? product.stock_qty : 50;
+  const outOfStock = maxStock <= 0;
 
   $("#productDetail").innerHTML = `
     ${imageHTML(product, "detail-photo")}
-    <small class="eyebrow">${isDrink ? "MATCHA DRINK" : "MATCHA POWDER"}</small>
+    <small class="eyebrow">${isDrink ? `MATCHA DRINK · ${product.size || "250 ml"}` : (product.size || "MISS MATCHA")}</small>
     <h2>${product.name}</h2>
     <p>${product.description}</p>
-    <h3>${money(product.price)}</h3>
+    <h3>${money(product.price)} ${outOfStock ? '<span class="badge warn-badge" style="margin-left:6px;">Stok Habis</span>' : (maxStock <= 5 ? `<span class="badge warn-badge" style="margin-left:6px;">Tersisa ${maxStock}</span>` : "")}</h3>
 
     ${isDrink ? `
       <div class="customize-row">
@@ -467,7 +630,7 @@ function openProduct(id) {
     `}
 
     <label>Quantity
-      <input id="productQty" type="number" min="1" max="50" value="1">
+      <input id="productQty" type="number" min="1" max="${Math.max(1, maxStock)}" value="1" ${outOfStock ? "disabled" : ""}>
     </label>
 
     <div class="disclaimer-box" style="margin:12px 0;font-size:11px;">
@@ -475,11 +638,14 @@ function openProduct(id) {
       <p style="margin:4px 0 0;">Miss Matcha currently provides delivery services within Semarang City only. Delivery fees are calculated based on the distance from our operational location in Tembalang, Semarang.</p>
     </div>
 
-    <button class="button pink full" id="addProductButton">Add to Cart</button>
+    <button class="button pink full" id="addProductButton" ${outOfStock ? "disabled style='opacity:0.55;cursor:not-allowed;'" : ""}>
+      ${outOfStock ? "Stok Habis" : "Add to Cart"}
+    </button>
   `;
 
   $("#addProductButton").onclick = () => {
-    const qty = Math.max(1, Math.min(50, Number($("#productQty").value) || 1));
+    if (outOfStock) return;
+    const qty = Math.max(1, Math.min(maxStock, Number($("#productQty").value) || 1));
     const options = isDrink ? {
       sugar: $("#sugarOption").value,
       ice: $("#iceOption").value
@@ -506,47 +672,62 @@ document.addEventListener("click", event => {
 /* CART */
 
 function addToCart(id, options = {}, qty = 1) {
+  const product = PRODUCTS.find(p => p.id === id);
+  if (!product) {
+    showToast("Produk tidak ditemukan.");
+    return;
+  }
+
   const key = id + "|" + (options.sugar || "") + "|" + (options.ice || "");
   const existing = cart.find(item => item.key === key);
+  const currentTotalForProduct = cart.filter(i => i.id === id).reduce((s, i) => s + i.qty, 0);
+  const maxStock = typeof product.stock_qty === "number" ? product.stock_qty : 999;
+
+  if (currentTotalForProduct + qty > maxStock) {
+    showToast(`Stok ${product.name} tersisa ${maxStock} kaleng.`);
+    return;
+  }
 
   if (existing) existing.qty += qty;
   else cart.push({ key, id, options, qty });
 
   saveCart();
   if (typeof gtag === 'function') {
-
-  gtag('event', 'add_to_cart', {
-
-    currency: 'IDR'
-
-  });
-
-}
+    gtag('event', 'add_to_cart', { currency: 'IDR' });
+  }
   showToast("Added to your cart ♡");
 }
 
 function totalCart() {
   return cart.reduce((sum, item) => {
     const product = PRODUCTS.find(p => p.id === item.id);
-    return sum + product.price * item.qty;
+    return product ? sum + product.price * item.qty : sum;
   }, 0);
 }
 
 function renderCart() {
   $("#cartCount").textContent = cart.reduce((sum, item) => sum + item.qty, 0);
+  const checkoutButton = $("#goCheckout");
+  const cartHint = $("#cartOverlay .drawer-bottom .hint");
+  checkoutButton.disabled = false;
+  checkoutButton.textContent = cart.length ? "Proceed to Checkout" : "Explore Menu";
+  cartHint.textContent = cart.length
+    ? "Shipping fee will be confirmed during checkout."
+    : "Pick your favourite matcha to get started.";
 
   if (!cart.length) {
     $("#cartItems").innerHTML = `<div class="empty">Your cart is waiting for a little matcha magic ♡</div>`;
   } else {
     $("#cartItems").innerHTML = cart.map(item => {
       const product = PRODUCTS.find(p => p.id === item.id);
+      if (!product) return "";
       const options = [item.options.sugar, item.options.ice].filter(Boolean).join(" · ");
 
       return `
         <div class="cart-row">
           <div>
             <h4>${product.name}</h4>
-            <p>${options || "Matcha Powder"}</p>
+            <p>${options || product.size || "Matcha Drink"}</p>
             <b>${money(product.price * item.qty)}</b>
           </div>
           <div class="cart-row-right">
@@ -582,7 +763,17 @@ $("#cartItems").addEventListener("click", event => {
   if (qtyButton) {
     const item = cart.find(x => x.key === qtyButton.dataset.qty);
     if (item) {
-      item.qty += Number(qtyButton.dataset.step);
+      const step = Number(qtyButton.dataset.step);
+      if (step > 0) {
+        const product = PRODUCTS.find(p => p.id === item.id);
+        const totalForProd = cart.filter(i => i.id === item.id).reduce((s, i) => s + i.qty, 0);
+        const maxStock = product && typeof product.stock_qty === "number" ? product.stock_qty : 999;
+        if (totalForProd + step > maxStock) {
+          showToast(`Stok ${product?.name || "produk"} tersisa ${maxStock} kaleng.`);
+          return;
+        }
+      }
+      item.qty += step;
       if (item.qty <= 0) cart = cart.filter(x => x.key !== item.key);
       saveCart();
     }
@@ -700,6 +891,58 @@ const DEFAULT_SHIPPING_CONFIG = {
   max_km: 15,
   gmaps_api_key: ""
 };
+
+// Storefront Sync: Pulls live products, stock levels, and store settings from shared backend
+async function syncStorefront() {
+  try {
+    const resp = await fetch(`/api/storefront?t=${Date.now()}`, { cache: "no-store" });
+    if (!resp.ok) return;
+    const ct = resp.headers.get("content-type") || "";
+    if (!ct.includes("application/json")) return;
+    const data = await resp.json();
+
+    if (Array.isArray(data.products) && data.products.length > 0) {
+      PRODUCTS = data.products;
+      // Re-render current view so prices/products/stock match admin changes immediately
+      const currentPage = location.hash.slice(1) || "home";
+      if (currentPage === "shop" || currentPage === "home") {
+        navigate(currentPage);
+      }
+      renderCart();
+    }
+
+    if (data.settings) {
+      const s = data.settings;
+      if (s.whatsapp_number) {
+        WHATSAPP = s.whatsapp_number;
+        const floatWa = $("#floatingWhatsApp");
+        if (floatWa) {
+          floatWa.href = `https://wa.me/${WHATSAPP}?text=Hi%20Miss%20Matcha!%20I%20would%20like%20to%20ask%20about%20your%20products.`;
+        }
+      }
+      if (s.pickup_address) {
+        SELF_PICKUP_LOCATION.name = s.pickup_address;
+        const pickupH3 = document.querySelector(".pickup-card h3");
+        if (pickupH3) pickupH3.textContent = s.pickup_address;
+      }
+      if (s.pickup_maps_url) {
+        SELF_PICKUP_LOCATION.mapsUrl = s.pickup_maps_url;
+        const pickupLink = document.querySelector(".pickup-map-btn");
+        if (pickupLink) pickupLink.href = s.pickup_maps_url;
+      }
+      if (s.operational_lat && s.operational_lng) {
+        OPERATIONAL_ORIGIN.lat = Number(s.operational_lat);
+        OPERATIONAL_ORIGIN.lng = Number(s.operational_lng);
+      }
+      if (s.shipping_config) {
+        Object.assign(DEFAULT_SHIPPING_CONFIG, s.shipping_config);
+        saveShippingConfig({ ...DEFAULT_SHIPPING_CONFIG, ...s.shipping_config });
+      }
+    }
+  } catch (e) {
+    // Graceful static fallback when /api/storefront is offline
+  }
+}
 
 function getShippingConfig() {
   const saved = localStorage.getItem("mmShippingConfig");
@@ -1164,7 +1407,7 @@ async function useCurrentLocationForDelivery() {
       console.warn("Geolocation denied or error:", err);
       showToast("Izin lokasi tidak diberikan. Silakan cari alamat atau geser pin pada peta.");
     },
-    { enableHighAccuracy: true, timeout: 8000 }
+    { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 }
   );
 }
 
@@ -1521,6 +1764,16 @@ function renderCheckoutSummary() {
   if ($("#paymentSubtotalVal")) $("#paymentSubtotalVal").textContent = money(subtotal);
   if ($("#paymentShippingVal")) $("#paymentShippingVal").textContent = money(shippingFee);
   if ($("#paymentTotal")) $("#paymentTotal").textContent = money(finalTotal);
+
+  // Generate QRIS Dinamis sesuai nominal finalTotal
+  const qrisBox = $("#dynamicQrisBox");
+  const STATIC_QRIS = "00020101021126610014COM.GO-JEK.WWW01189360091432534453620210G2534453620303UMI51440014ID.CO.QRIS.WWW0215ID10254415495460303UMI5204899953033605802ID5924Digital Business Society6008SEMARANG61055027562140703A011103621630416D1";
+  if (qrisBox && finalTotal > 0 && typeof QRCode !== "undefined" && STATIC_QRIS.startsWith("000201")) {
+    qrisBox.innerHTML = "";
+    const dynamicQrisText = generateDynamicQRIS(STATIC_QRIS, finalTotal);
+    new QRCode(qrisBox, { text: dynamicQrisText, width: 220, height: 220 });
+    if ($("#qrisPlaceholder")) $("#qrisPlaceholder").style.display = "none";
+  }
 }
 
 /* ----------------------------------------------------
@@ -1529,7 +1782,10 @@ function renderCheckoutSummary() {
 
 $("#goCheckout").addEventListener("click", () => {
   if (!cart.length) {
-    showToast("Keranjang belanja masih kosong ♡");
+    closeModal("cartOverlay");
+    navigate("shop");
+    window.location.hash = "#shop";
+    $("#app .page").scrollIntoView({ behavior: "smooth" });
     return;
   }
 
@@ -1584,7 +1840,7 @@ if ($("#showManualPickupBtn")) {
 if ($("#calcManualPickupDistanceBtn")) $("#calcManualPickupDistanceBtn").addEventListener("click", handleManualPickupDistance);
 
 // Checkout Form Submit
-$("#checkoutForm").addEventListener("submit", event => {
+$("#checkoutForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   if (!cart.length) {
@@ -1610,7 +1866,6 @@ $("#checkoutForm").addEventListener("submit", event => {
     }
     shippingFee = confirmedDelivery.shippingFee;
   } else {
-    // Self Pickup validation
     const pDate = $("#pickupDate") ? $("#pickupDate").value : "";
     const pTime = $("#pickupTime") ? $("#pickupTime").value : "";
     if (!pDate || !pTime) {
@@ -1620,12 +1875,9 @@ $("#checkoutForm").addEventListener("submit", event => {
     shippingFee = 0;
   }
 
-  const orderId = "MM-" + Math.floor(100000 + Math.random() * 900000);
   const extraAddress = $("#shippingAddress") ? $("#shippingAddress").value.trim() : "";
 
-  currentOrder = {
-    id: orderId,
-    date: new Date().toISOString(),
+  const orderPayload = {
     name: buyerName,
     phone: buyerPhone,
     method: selectedOrderMethod,
@@ -1633,43 +1885,95 @@ $("#checkoutForm").addEventListener("submit", event => {
     shippingFee: shippingFee,
     total: subtotal + shippingFee,
     notes: orderNotes,
-    items: cart.map(item => ({ ...item })),
-    status: "Pending Payment"
+    items: cart.map(item => ({ ...item }))
   };
 
   if (selectedOrderMethod === "Delivery") {
-    currentOrder.deliveryAddress = extraAddress ? `${confirmedDelivery.address} (${extraAddress})` : confirmedDelivery.address;
-    currentOrder.deliveryLat = confirmedDelivery.lat;
-    currentOrder.deliveryLng = confirmedDelivery.lng;
-    currentOrder.deliveryDistance = confirmedDelivery.distanceKm;
-    currentOrder.deliveryDuration = confirmedDelivery.durationMin;
-    currentOrder.mapsUrl = `https://www.google.com/maps?q=${confirmedDelivery.lat},${confirmedDelivery.lng}`;
+    orderPayload.deliveryAddress = extraAddress ? `${confirmedDelivery.address} (${extraAddress})` : confirmedDelivery.address;
+    orderPayload.deliveryLat = confirmedDelivery.lat;
+    orderPayload.deliveryLng = confirmedDelivery.lng;
+    orderPayload.deliveryDistance = confirmedDelivery.distanceKm;
+    orderPayload.deliveryDuration = confirmedDelivery.durationMin;
+    orderPayload.mapsUrl = `https://www.google.com/maps?q=${confirmedDelivery.lat},${confirmedDelivery.lng}`;
   } else {
-    currentOrder.pickupLocation = SELF_PICKUP_LOCATION.name;
-    currentOrder.pickupMapsUrl = SELF_PICKUP_LOCATION.mapsUrl;
-    currentOrder.pickupDate = $("#pickupDate").value;
-    currentOrder.pickupTime = $("#pickupTime").value;
+    orderPayload.pickupLocation = SELF_PICKUP_LOCATION.name;
+    orderPayload.pickupMapsUrl = SELF_PICKUP_LOCATION.mapsUrl;
+    orderPayload.pickupDate = $("#pickupDate").value;
+    orderPayload.pickupTime = $("#pickupTime").value;
     if (checkedPickupTravel) {
-      currentOrder.pickupTravelDistance = checkedPickupTravel.distanceKm;
-      currentOrder.pickupTravelDuration = checkedPickupTravel.durationMin;
+      orderPayload.pickupTravelDistance = checkedPickupTravel.distanceKm;
+      orderPayload.pickupTravelDuration = checkedPickupTravel.durationMin;
     }
   }
+
+  // Persist order via authoritative backend API (with stock & price validation)
+  const submitBtn = $("#submitCheckoutBtn");
+  if (submitBtn) submitBtn.disabled = true;
+
+  let persistedId = null;
+  try {
+    const apiResp = await fetch("/api/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(orderPayload)
+    });
+    const ct = apiResp.headers.get("content-type") || "";
+    if (ct.includes("application/json")) {
+      const apiData = await apiResp.json();
+      if (!apiResp.ok) {
+        if (submitBtn) submitBtn.disabled = false;
+        showToast(apiData.error || "Gagal memproses pesanan. Silakan periksa stok & detail Anda.");
+        return;
+      }
+      if (apiData.order) {
+        persistedId = apiData.order.id;
+        orderPayload.subtotal = apiData.order.subtotal;
+        orderPayload.shippingFee = apiData.order.shipping_fee;
+        orderPayload.total = apiData.order.total;
+        cart = [];
+        saveCart();
+      }
+    }
+  } catch (err) {
+    // Offline/static fallback if /api/orders is not reachable
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+
+  currentOrder = {
+    ...orderPayload,
+    id: persistedId || ("MM-" + Math.floor(100000 + Math.random() * 900000)),
+    date: new Date().toISOString(),
+    status: "Pending Payment"
+  };
 
   // Sync and save customer profile
   customer = { name: buyerName, phone: buyerPhone };
   localStorage.setItem("mmCustomer", JSON.stringify(customer));
 
-  // Save in customer order history
+  // Keep local history copy on customer device
   let allOrders = JSON.parse(localStorage.getItem("mmOrders") || "[]");
   allOrders.unshift(currentOrder);
   localStorage.setItem("mmOrders", JSON.stringify(allOrders));
   localStorage.setItem("mmLastOrder", JSON.stringify(currentOrder));
+  localStorage.setItem("mmLastOrderId", currentOrder.id);
 
-  // Update Payment Modal Badge
   const idBadge = $("#orderIdBadge");
   if (idBadge) idBadge.textContent = "ID Pesanan: #" + currentOrder.id;
 
   renderCheckoutSummary();
+
+  // Paksa buat QRIS Dinamis sesuai total pesanan saat ini
+  const qrisBox = $("#dynamicQrisBox");
+  const STATIC_QRIS = "00020101021126610014COM.GO-JEK.WWW01189360091432534453620210G2534453620303UMI51440014ID.CO.QRIS.WWW0215ID10254415495460303UMI5204899953033605802ID5924Digital Business Society6008SEMARANG61055027562140703A011103621630416D1";
+  if (qrisBox && currentOrder.total > 0 && typeof QRCode !== "undefined") {
+    qrisBox.innerHTML = "";
+    const dynamicQrisText = generateDynamicQRIS(STATIC_QRIS, currentOrder.total);
+    new QRCode(qrisBox, { text: dynamicQrisText, width: 220, height: 220 });
+    if ($("#qrisImage")) $("#qrisImage").style.display = "none";
+    if ($("#qrisPlaceholder")) $("#qrisPlaceholder").style.display = "none";
+  }
+
   closeModal("checkoutOverlay");
   openModal("paymentOverlay");
 });
@@ -1756,201 +2060,22 @@ Bukti transfer QRIS akan saya kirimkan di chat ini. Terima kasih! ♡`.trim();
 });
 
 /* ----------------------------------------------------
-   ADMIN DASHBOARD MODULE
+   DEDICATED ADMIN PORTAL REDIRECT (SERVER-AUTHENTICATED)
 ---------------------------------------------------- */
 
-const ORDER_STATUS_LIST = [
-  "Pending Payment",
-  "Payment Verified",
-  "Processing",
-  "Ready for Pickup / Ready for Delivery",
-  "On Delivery",
-  "Completed",
-  "Cancelled"
-];
-
-function getStatusBadgeClass(status) {
-  switch (status) {
-    case "Pending Payment": return "status-pending";
-    case "Payment Verified": return "status-verified";
-    case "Processing": return "status-processing";
-    case "Ready for Pickup / Ready for Delivery": return "status-ready";
-    case "On Delivery": return "status-delivery";
-    case "Completed": return "status-completed";
-    case "Cancelled": return "status-cancelled";
-    default: return "status-pending";
-  }
-}
-
-function formatWaPhone(phone) {
-  let digits = (phone || "").replace(/\D/g, "");
-  if (digits.startsWith("0")) {
-    digits = "62" + digits.slice(1);
-  }
-  return digits;
-}
-
-function renderAdminOrders() {
-  const container = $("#adminOrdersList");
-  if (!container) return;
-
-  const allOrders = JSON.parse(localStorage.getItem("mmOrders") || "[]");
-  const countEl = $("#adminOrdersCount");
-  if (countEl) countEl.textContent = allOrders.length;
-
-  const filterStatus = $("#adminStatusFilter") ? $("#adminStatusFilter").value : "all";
-  const filtered = filterStatus === "all" ? allOrders : allOrders.filter(o => o.status === filterStatus);
-
-  if (!filtered.length) {
-    container.innerHTML = `<div class="empty">Belum ada pesanan ${filterStatus !== "all" ? `dengan status "${filterStatus}"` : ""}.</div>`;
-    return;
-  }
-
-  container.innerHTML = filtered.map(order => {
-    const isDelivery = order.method === "Delivery";
-    const dateFormatted = new Date(order.date || Date.now()).toLocaleString("id-ID");
-    const itemsList = (order.items || []).map(i => {
-      const p = PRODUCTS.find(prod => prod.id === i.id);
-      const opts = [i.options?.sugar, i.options?.ice].filter(Boolean).join(", ");
-      return `${p?.name || "Item"} x${i.qty}${opts ? ` (${opts})` : ""}`;
-    }).join(" · ");
-
-    return `
-      <div class="order-card" data-order-id="${order.id}">
-        <div class="order-card-header">
-          <div>
-            <b>#${order.id}</b> · <small style="color:var(--muted);">${dateFormatted}</small>
-          </div>
-          <span class="order-status-badge ${getStatusBadgeClass(order.status)}">${order.status}</span>
-        </div>
-        <div class="order-card-body">
-          <p>👤 <b>${order.name}</b> (${order.phone})</p>
-          <p>📦 <b>${order.method}</b> · ${isDelivery ? `Alamat: ${order.deliveryAddress} (<a href="${order.mapsUrl}" target="_blank" rel="noopener" style="color:var(--pink);">Buka Maps ↗</a>) · Jarak: ${order.deliveryDistance} km` : `Pickup di Kos Ning House · Jadwal: ${order.pickupDate} jam ${order.pickupTime} WIB (<a href="${order.pickupMapsUrl}" target="_blank" rel="noopener" style="color:var(--pink);">Buka Maps ↗</a>)`}</p>
-          ${!isDelivery && order.pickupTravelDistance ? `<p>🚗 Estimasi perjalanan pelanggan: ${order.pickupTravelDistance} km (~${formatDuration(order.pickupTravelDuration)})</p>` : ""}
-          <p>🍵 <b>Pesanan:</b> ${itemsList}</p>
-          <p>💵 <b>Subtotal:</b> ${money(order.subtotal || 0)} · <b>Ongkir:</b> ${money(order.shippingFee || 0)} · <b style="color:var(--pink);">Total: ${money(order.total || 0)}</b></p>
-          ${order.notes ? `<p style="color:var(--muted);font-style:italic;">Catatan: "${order.notes}"</p>` : ""}
-        </div>
-        <div class="order-card-footer" style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);">
-          <label style="font-size:11px;margin:0;">Ubah Status:
-            <select class="admin-status-change" data-id="${order.id}" style="padding:4px 8px;font-size:11px;margin-left:6px;width:auto;">
-              ${ORDER_STATUS_LIST.map(st => `
-                <option value="${st}" ${st === order.status ? "selected" : ""}>${st}</option>
-              `).join("")}
-            </select>
-          </label>
-          <a href="https://wa.me/${formatWaPhone(order.phone)}" target="_blank" rel="noopener" class="button outline small-btn" style="padding:4px 10px;font-size:10px;">
-            Hubungi Customer 💬
-          </a>
-        </div>
-      </div>
-    `;
-  }).join("");
-
-  // Attach status change events
-  container.querySelectorAll(".admin-status-change").forEach(select => {
-    select.addEventListener("change", (e) => {
-      const ordId = e.target.dataset.id;
-      const newStatus = e.target.value;
-      const orders = JSON.parse(localStorage.getItem("mmOrders") || "[]");
-      const target = orders.find(o => o.id === ordId);
-      if (target) {
-        target.status = newStatus;
-        localStorage.setItem("mmOrders", JSON.stringify(orders));
-        showToast(`Status pesanan #${ordId} diperbarui menjadi "${newStatus}"`);
-        renderAdminOrders();
-      }
-    });
-  });
-}
-
-function renderIntegrationStatus() {
-  const statusBox = $("#integrationStatusList");
-  if (!statusBox) return;
-
-  const hasBrowserKey = Boolean(getEffectiveGoogleMapsKey());
-  const hasRoutesServerKey = runtimePublicConfig.hasRoutesServerKey;
-  const hasPaymentGw = runtimePublicConfig.paymentGatewayConfigured;
-  const hasDb = runtimePublicConfig.databaseConfigured;
-
-  statusBox.innerHTML = `
-    <p style="margin:0 0 6px;"><b>Checklist Konfigurasi Env / API:</b></p>
-    <p style="margin:2px 0;">• <b>Google Maps JS & Places API:</b> ${hasBrowserKey ? "✅ Aktif" : "⚠️ Belum diisi (menggunakan OpenStreetMap + Nominatim fallback) — set <code>GOOGLE_MAPS_BROWSER_KEY</code>"}</p>
-    <p style="margin:2px 0;">• <b>Google Routes API v2:</b> ${hasRoutesServerKey ? "✅ Aktif via /api/routes" : "⚠️ Belum dikonfigurasi (menggunakan OSRM road routing fallback) — set <code>GOOGLE_ROUTES_SERVER_KEY</code>"}</p>
-    <p style="margin:2px 0;">• <b>QRIS Payment Gateway:</b> ${hasPaymentGw ? `✅ ${runtimePublicConfig.paymentProvider}` : "⚠️ QRIS Statis + Verifikasi Manual WhatsApp — set <code>PAYMENT_GATEWAY_SERVER_KEY</code> untuk dinamis"}</p>
-    <p style="margin:2px 0;">• <b>Database Pesanan:</b> ${hasDb ? "✅ Terhubung ke External DB" : "ℹ️ Browser localStorage (<code>mmOrders</code>) — set <code>DATABASE_URL</code> untuk cloud DB"}</p>
-  `;
-}
-
-function loadAdminSettings() {
-  const cfg = getShippingConfig();
-  if ($("#rateTier1")) $("#rateTier1").value = cfg.tier1_fee;
-  if ($("#rateTier2")) $("#rateTier2").value = cfg.tier2_fee;
-  if ($("#rateTier3")) $("#rateTier3").value = cfg.tier3_fee;
-  if ($("#rateTier4")) $("#rateTier4").value = cfg.tier4_fee;
-  if ($("#rateTier5")) $("#rateTier5").value = cfg.tier5_fee;
-  if ($("#rateMaxKm")) $("#rateMaxKm").value = cfg.max_km;
-  if ($("#adminGmapsKey")) $("#adminGmapsKey").value = cfg.gmaps_api_key || "";
-  renderIntegrationStatus();
-}
-
-function openAdminDashboard() {
-  renderAdminOrders();
-  loadAdminSettings();
-  openModal("adminOverlay");
-}
-
-// Admin Tab switching
-document.querySelectorAll(".admin-tab").forEach(tab => {
-  tab.addEventListener("click", (e) => {
-    document.querySelectorAll(".admin-tab").forEach(t => t.classList.remove("active"));
-    e.target.classList.add("active");
-    const target = e.target.dataset.tab;
-    if (target === "orders") {
-      $("#adminTabOrders").style.display = "block";
-      $("#adminTabSettings").style.display = "none";
-      renderAdminOrders();
-    } else {
-      $("#adminTabOrders").style.display = "none";
-      $("#adminTabSettings").style.display = "block";
-      loadAdminSettings();
-    }
-  });
+$("#trackOrderButton").addEventListener("click", () => openOrderTracker());
+$("#checkPaymentStatusButton").addEventListener("click", () => {
+  openOrderTracker(currentOrder && currentOrder.id);
 });
 
-if ($("#adminStatusFilter")) $("#adminStatusFilter").addEventListener("change", renderAdminOrders);
-if ($("#adminRefreshBtn")) $("#adminRefreshBtn").addEventListener("click", () => {
-  renderAdminOrders();
-  showToast("Daftar pesanan diperbarui.");
-});
-
-if ($("#adminSettingsForm")) {
-  $("#adminSettingsForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const newCfg = {
-      tier1_max: 3, tier1_fee: Number($("#rateTier1").value) || 8000,
-      tier2_max: 6, tier2_fee: Number($("#rateTier2").value) || 12000,
-      tier3_max: 9, tier3_fee: Number($("#rateTier3").value) || 16000,
-      tier4_max: 12, tier4_fee: Number($("#rateTier4").value) || 20000,
-      tier5_max: 15, tier5_fee: Number($("#rateTier5").value) || 25000,
-      max_km: Number($("#rateMaxKm").value) || 15,
-      gmaps_api_key: ($("#adminGmapsKey").value || "").trim()
-    };
-    saveShippingConfig(newCfg);
-    googleMapInstance = null;
-    googleMarkerInstance = null;
-    googlePlacesAttached = false;
-    googleMapsLoadingPromise = null;
-    renderIntegrationStatus();
-    showToast("Pengaturan ongkos kirim & Maps API berhasil disimpan!");
-  });
+function openAdminPortal() {
+  window.location.href = "admin.html";
 }
 
-// Admin Open Buttons
-if ($("#adminButton")) $("#adminButton").addEventListener("click", openAdminDashboard);
+if ($("#adminButton")) $("#adminButton").addEventListener("click", openAdminPortal);
 if ($("#footerAdminLink")) $("#footerAdminLink").addEventListener("click", (e) => {
   e.preventDefault();
-  openAdminDashboard();
+  openAdminPortal();
 });
 
 /* ----------------------------------------------------
@@ -1972,11 +2097,43 @@ document.querySelectorAll(".overlay").forEach(overlay => {
 $("#year").textContent = new Date().getFullYear();
 renderCart();
 fetchPublicConfig();
+syncStorefront();
 
-// Check if direct admin url hash
 if (location.hash === "#admin") {
-  openAdminDashboard();
-  navigate("home");
+  openAdminPortal();
 } else {
   navigate(location.hash.slice(1) || "home");
+}
+// Hitung Checksum CRC16 wajib standar QRIS Bank Indonesia
+function calculateCRC16(str) {
+  let crc = 0xFFFF;
+  for (let c = 0; c < str.length; c++) {
+    crc ^= str.charCodeAt(c) << 8;
+    for (let i = 0; i < 8; i++) {
+      if (crc & 0x8000) {
+        crc = (crc << 1) ^ 0x1021;
+      } else {
+        crc = crc << 1;
+      }
+    }
+  }
+  return (crc & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+}
+
+// Ubah String QRIS Statis menjadi QRIS Dinamis dengan Nominal Otomatis
+function generateDynamicQRIS(staticQrisString, nominal) {
+  let qris = staticQrisString.slice(0, -4);
+  qris = qris.replace("010211", "010212");
+
+  const amountStr = String(Math.round(nominal));
+  const amountLength = String(amountStr.length).padStart(2, "0");
+  const amountTag = `54${amountLength}${amountStr}`;
+
+  const parts = qris.split("5802ID");
+  if (parts.length === 2) {
+    qris = `${parts[0]}${amountTag}5802ID${parts[1]}`;
+  }
+
+  const newCRC = calculateCRC16(qris);
+  return qris + newCRC;
 }
