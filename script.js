@@ -513,6 +513,15 @@ function addToCart(id, options = {}, qty = 1) {
   else cart.push({ key, id, options, qty });
 
   saveCart();
+  if (typeof gtag === 'function') {
+
+  gtag('event', 'add_to_cart', {
+
+    currency: 'IDR'
+
+  });
+
+}
   showToast("Added to your cart ♡");
 }
 
