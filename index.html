@@ -3,15 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Miss Matcha | Authentic Pure Matcha in Semarang</title>
+  <title>Miss Matcha | Authentic Pure Matcha Can in Semarang</title>
   <meta name="description" content="Nikmati kesegaran authentic pure matcha di Semarang. Pesan Matcha Latte, Matcha Strawberry, Matcha Choco, dan Matcha Ube langsung dari web kami.">
-  <meta property="og:title" content="Miss Matcha | Authentic Pure Matcha in Semarang">
+  <meta property="og:title" content="Miss Matcha | Authentic Pure Matcha Can in Semarang">
   <meta property="og:description" content="A Little Matcha Moment, Made With Love ♡. Pesan matcha favoritmu sekarang via QRIS & WhatsApp.">
   <meta property="og:image" content="images/hero-matcha.jpg">
   <meta property="og:type" content="website">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap" rel="stylesheet">
+  <!-- Interactive Map Library with Google Maps dynamic integration -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,7 +24,7 @@
   <header class="header">
     <a class="logo" href="#home">
       <span>miss <i>matcha</i></span>
-      <small>AUTHENTIC PURE MATCHA IN SEMARANG</small>
+      <small>AUTHENTIC PURE MATCHA CAN IN SEMARANG</small>
     </a>
 
     <button class="menu-toggle" id="menuToggle" aria-label="Open menu">☰</button>
@@ -35,9 +38,30 @@
     </nav>
 
     <div class="header-icons">
-      <button class="header-icon" id="accountButton" aria-label="Account">♙</button>
-      <button class="header-icon cart-icon" id="cartButton" aria-label="Shopping cart">
-        🛍 <span id="cartCount">0</span>
+      <!-- 1. Shopping Cart -->
+      <button class="header-icon cart-icon" id="cartButton" aria-label="Shopping Cart" title="Keranjang Belanja">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="9" cy="21" r="1"></circle>
+          <circle cx="20" cy="21" r="1"></circle>
+          <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
+        </svg>
+        <span id="cartCount">0</span>
+      </button>
+
+      <!-- 2. My Account -->
+      <button class="header-icon" id="accountButton" aria-label="My Account" title="My Account">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+      </button>
+
+      <!-- 3. Settings & Admin -->
+      <button class="header-icon" id="adminButton" aria-label="Settings & Admin" title="Pengaturan & Admin">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
       </button>
     </div>
   </header>
@@ -46,20 +70,39 @@
 
   <footer class="footer">
     <a class="footer-logo" href="#home">miss <i>matcha</i></a>
-    <p>Authentic pure matcha in Semarang ♡</p>
+    <p>Authentic Pure Matcha Can in Semarang ♡</p>
     <div class="footer-links">
       <a href="#home" data-page="home">Home</a>
       <a href="#about" data-page="about">About</a>
       <a href="#shop" data-page="shop">Shop</a>
       <a href="#review" data-page="review">Review</a>
       <a href="#contact" data-page="contact">Contact</a>
+      <a href="#admin" id="footerAdminLink">Admin</a>
     </div>
     <div class="social-links">
-      <a href="https://www.instagram.com/missmatcha.smg?hvrq=ZHlhNmQzeGc0ZDg4" target="_blank" rel="noopener" aria-label="Instagram">◎</a>
-      <a href="https://wa.me/62895358350088" target="_blank" rel="noopener" aria-label="WhatsApp">☏</a>
+      <a href="https://www.instagram.com/missmatcha.smg?hvrq=ZHlhNmQzeGc0ZDg4" target="_blank" rel="noopener" aria-label="Instagram" title="Instagram @missmatcha.smg">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+          <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+          <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+        </svg>
+      </a>
+      <a href="https://wa.me/62895358350088" target="_blank" rel="noopener" aria-label="WhatsApp" title="WhatsApp Miss Matcha">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+        </svg>
+      </a>
     </div>
     <small>© <span id="year"></span> Miss Matcha. Made with love.</small>
   </footer>
+
+  <!-- FLOATING WHATSAPP BUTTON -->
+  <a href="https://wa.me/62895358350088?text=Hi%20Miss%20Matcha!%20I%20would%20like%20to%20ask%20about%20your%20products." target="_blank" rel="noopener" class="floating-wa-btn" id="floatingWhatsApp" aria-label="Chat via WhatsApp" title="Chat with Miss Matcha on WhatsApp">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+    </svg>
+    <span class="floating-wa-label">Chat with us</span>
+  </a>
 
   <!-- PRODUCT DETAIL -->
   <div class="overlay" id="productOverlay">
@@ -92,9 +135,9 @@
   <div class="overlay" id="accountOverlay">
     <div class="modal small-modal">
       <button class="close" data-close="accountOverlay">×</button>
-      <small class="eyebrow">WELCOME TO MISS MATCHA</small>
-      <h2>My Account</h2>
-      <p class="hint">Save your details to make your next order easier.</p>
+      <small class="eyebrow" id="accountEyebrow">WELCOME TO MISS MATCHA</small>
+      <h2 id="accountTitle">My Account</h2>
+      <p class="hint" id="accountSubtitle">Save your details to make your next order easier.</p>
       <form id="accountForm">
         <label>Full Name
           <input id="accountName" required placeholder="Your name">
@@ -102,7 +145,8 @@
         <label>WhatsApp Number
           <input id="accountPhone" required placeholder="08xxxxxxxxxx">
         </label>
-        <button class="button pink full">Save My Details</button>
+        <button class="button pink full" id="saveAccountBtn">Save My Details</button>
+        <button type="button" class="button outline full" id="resetAccountBtn" style="display:none;margin-top:8px;">Hapus Data Tersimpan</button>
       </form>
       <p class="hint" id="accountMessage"></p>
     </div>
@@ -114,31 +158,195 @@
       <button class="close" data-close="checkoutOverlay">×</button>
       <small class="eyebrow">PESAN SEKARANG</small>
       <h2>Checkout Pesanan</h2>
-      <div id="checkoutSummary" class="checkout-summary"></div>
+
       <form id="checkoutForm">
-        <label>Nama Lengkap
-          <input id="buyerName" required placeholder="Nama lengkap Anda">
-        </label>
-        <label>Nomor WhatsApp
-          <input id="buyerPhone" type="tel" required placeholder="08xxxxxxxxxx">
-        </label>
-        <label>Metode Pengambilan
-          <select id="deliveryMethod" required>
-            <option value="Pickup">Pickup (Ambil Sendiri)</option>
-            <option value="Delivery">Delivery (Diantar ke Alamat)</option>
-          </select>
-        </label>
-        <label id="addressLabel" style="display:none;">Alamat Pengiriman
-          <textarea id="shippingAddress" rows="3" placeholder="Masukkan alamat lengkap pengiriman"></textarea>
-        </label>
-        <label>Catatan Pesanan
-          <textarea id="orderNotes" rows="2" placeholder="Catatan tambahan / request khusus (opsional)"></textarea>
-        </label>
-        <div class="checkout-total">
-          <span>Total Pesanan</span>
-          <b id="checkoutTotal">Rp0</b>
+        <!-- 1. Customer Information -->
+        <div class="form-section">
+          <label>Nama Lengkap
+            <input id="buyerName" required placeholder="Nama lengkap Anda">
+          </label>
+          <label>Nomor WhatsApp
+            <input id="buyerPhone" type="tel" required placeholder="08xxxxxxxxxx">
+          </label>
         </div>
-        <button class="button pink full" type="submit">Lanjut ke Pembayaran QRIS ↗</button>
+
+        <!-- 2. Delivery Method Selection -->
+        <div class="form-section">
+          <label class="section-label">Metode Pengambilan / Pengiriman</label>
+          <div class="method-selector">
+            <label class="method-card active" id="methodCardDelivery">
+              <input type="radio" name="orderMethod" value="Delivery" checked>
+              <div class="method-card-content">
+                <span class="method-icon">🛵</span>
+                <div>
+                  <b>Delivery</b>
+                  <small>Diantar ke alamat Anda (Khusus Kota Semarang)</small>
+                </div>
+              </div>
+            </label>
+            <label class="method-card" id="methodCardPickup">
+              <input type="radio" name="orderMethod" value="Pickup">
+              <div class="method-card-content">
+                <span class="method-icon">🏪</span>
+                <div>
+                  <b>Self Pickup</b>
+                  <small>Ambil sendiri di Tembalang (Ongkir Rp0)</small>
+                </div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 3. Delivery Section (Interactive Map & Calculation) -->
+        <div id="deliverySection" class="method-details-panel">
+          <div class="disclaimer-box">
+            <b>🛵 Area Layanan Pengiriman:</b>
+            <p>Miss Matcha currently provides delivery services within Semarang City only. This limitation is intended to maintain the freshness, quality, and taste of our milk-based beverages during delivery. Orders outside Semarang City are currently unavailable.</p>
+            <small>Delivery fees are calculated based on the distance from our operational location in Tembalang, Semarang.</small>
+          </div>
+
+          <label>Cari Alamat atau Landmark di Semarang
+            <div class="search-box-row">
+              <input id="mapSearchInput" type="text" placeholder="Ketik nama jalan, perumahan, atau tempat...">
+              <button type="button" id="mapSearchBtn" class="button outline small-btn">Cari</button>
+            </div>
+          </label>
+
+          <div class="map-wrapper">
+            <div id="deliveryMap"></div>
+            <div class="map-controls">
+              <button type="button" id="useCurrentLocationBtn" class="map-btn">📍 Gunakan Lokasi Saat Ini</button>
+              <button type="button" id="confirmLocationBtn" class="map-btn pink-btn">✓ Confirm Location</button>
+            </div>
+            <p class="map-instruction">Geser pin merah atau klik pada peta untuk menentukan titik pengantaran Anda.</p>
+          </div>
+
+          <div id="confirmedLocationCard" class="info-card">
+            <div class="info-card-header">
+              <span class="badge" id="serviceAreaBadge">✓ Dalam Area Semarang</span>
+              <span id="deliveryDistanceBadge" class="badge green-badge">Jarak: -- km</span>
+            </div>
+            <p id="confirmedAddressText" class="confirmed-address">Silakan tentukan titik lokasi pada peta lalu klik "Confirm Location".</p>
+            <div class="fee-row">
+              <span>Ongkos Kirim (Berdasarkan Jarak):</span>
+              <b id="calculatedShippingFee">Rp0</b>
+            </div>
+            <div id="deliveryWarning" class="alert-warning" style="display:none;"></div>
+          </div>
+
+          <label>Detail Tambahan Alamat
+            <textarea id="shippingAddress" rows="2" placeholder="Nomor rumah, patokan, nama gedung, atau lantai..."></textarea>
+          </label>
+        </div>
+
+        <!-- 4. Self Pickup Section -->
+        <div id="pickupSection" class="method-details-panel" style="display:none;">
+          <div class="pickup-card">
+            <span class="pickup-eyebrow">LOKASI PICKUP MISS MATCHA</span>
+            <h3>Kos Ning House, Galangsewu, Tembalang, Semarang.</h3>
+            <p class="hint">Silakan ambil pesanan Anda langsung di lokasi operasional kami.</p>
+
+            <a href="https://maps.app.goo.gl/Ft563yjXVgDTLiBj9?g_st=iw" target="_blank" rel="noopener" class="button outline full pickup-map-btn">
+              📍 View Pickup Location on Google Maps ↗
+            </a>
+          </div>
+
+          <!-- Pickup Distance & Travel Time Checker -->
+          <div class="pickup-distance-checker">
+            <div class="checker-header">
+              <b>Cek Jarak & Waktu Tempuh ke Lokasi Pickup (Opsional)</b>
+              <small>Fitur ini bersifat informatif untuk membantu Anda memperkirakan waktu perjalanan dan <b>tidak dikenakan ongkir (tetap Rp0)</b>.</small>
+            </div>
+            <button type="button" id="checkPickupDistanceBtn" class="button outline small-btn">
+              🚗 Check Distance to Pickup Location
+            </button>
+            <button type="button" id="showManualPickupBtn" class="button outline small-btn" style="margin-left:6px;">
+              ✏️ Input Alamat Manual
+            </button>
+
+            <!-- Fallback manual input if geolocation denied -->
+            <div id="manualPickupOriginBox" class="manual-origin-box" style="display:none;">
+              <small>Masukkan alamat awal Anda di Semarang untuk menghitung perkiraan jarak & waktu tempuh:</small>
+              <div class="search-box-row">
+                <input id="pickupOriginInput" type="text" placeholder="Masukkan alamat asal Anda di Semarang...">
+                <button type="button" id="calcManualPickupDistanceBtn" class="button outline small-btn">Hitung</button>
+              </div>
+            </div>
+
+            <div id="pickupDistanceResult" class="distance-result-box" style="display:none;">
+              <div class="result-item">
+                <span>Jarak Tempuh:</span>
+                <b id="pickupDistanceVal">-- km</b>
+              </div>
+              <div class="result-item">
+                <span>Estimasi Waktu Tempuh:</span>
+                <b id="pickupTravelTimeVal">-- menit</b>
+              </div>
+              <a id="pickupRouteLink" href="https://maps.app.goo.gl/Ft563yjXVgDTLiBj9?g_st=iw" target="_blank" rel="noopener" class="button outline small-btn" style="margin-top:8px;display:inline-flex;">
+                🗺️ Lihat Rute di Google Maps ↗
+              </a>
+              <p class="hint">Catatan: Jarak dan waktu tempuh merupakan estimasi berkendara dan dapat berubah tergantung kondisi lalu lintas.</p>
+            </div>
+          </div>
+
+          <!-- Preferred Pickup Schedule -->
+          <div class="pickup-schedule-box">
+            <label class="section-label">Pilih Jadwal Pengambilan</label>
+            <div class="schedule-inputs-row">
+              <label>Tanggal Pickup
+                <input type="date" id="pickupDate">
+              </label>
+              <label>Perkiraan Jam Pickup
+                <input type="time" id="pickupTime">
+              </label>
+            </div>
+            <p class="hint">📌 Jadwal pengambilan akan dikonfirmasi oleh Miss Matcha melalui WhatsApp.</p>
+          </div>
+        </div>
+
+        <!-- 5. Order Notes -->
+        <div class="form-section">
+          <label>Catatan Pesanan
+            <textarea id="orderNotes" rows="2" placeholder="Catatan tambahan / request khusus (opsional)"></textarea>
+          </label>
+        </div>
+
+        <!-- 6. Improved Order Summary -->
+        <div class="checkout-summary-box">
+          <span class="summary-title">Rincian Pembayaran</span>
+          <div id="checkoutSummary" class="checkout-summary"></div>
+          
+          <div class="summary-line">
+            <span>Subtotal Produk:</span>
+            <b id="summarySubtotal">Rp0</b>
+          </div>
+          <div class="summary-line">
+            <span>Metode Pengambilan:</span>
+            <b id="summaryMethodText">Delivery</b>
+          </div>
+          <div class="summary-line" id="summaryLocationRow">
+            <span id="summaryLocationLabel">Alamat Pengantaran:</span>
+            <small id="summaryLocationVal" class="summary-location-val">-</small>
+          </div>
+          <div class="summary-line" id="summaryDistanceRow">
+            <span>Estimasi Jarak Pengantaran:</span>
+            <span id="summaryDistanceVal">-</span>
+          </div>
+          <div class="summary-line" id="summaryPickupTravelRow" style="display:none;">
+            <span>Estimasi Jarak & Waktu Tempuh Pickup:</span>
+            <span id="summaryPickupTravelVal">-</span>
+          </div>
+          <div class="summary-line">
+            <span>Ongkos Kirim:</span>
+            <b id="summaryShippingFee">Rp0</b>
+          </div>
+          <div class="summary-total-line">
+            <span>Total Pembayaran:</span>
+            <b id="checkoutTotal">Rp0</b>
+          </div>
+        </div>
+
+        <button class="button pink full" id="submitCheckoutBtn" type="submit">Lanjut ke Pembayaran QRIS ↗</button>
       </form>
     </div>
   </div>
@@ -158,13 +366,122 @@
         <a id="downloadQris" class="download-qris-btn" href="images/qris.png" download="QRIS-MissMatcha.png">⬇ Unduh QRIS untuk Bayar di HP</a>
       </div>
 
-      <div class="checkout-total">
-        <span>Total Pembayaran</span>
-        <b id="paymentTotal">Rp0</b>
+      <div class="payment-breakdown-card">
+        <div class="pb-row">
+          <span>Metode:</span>
+          <b id="paymentMethodBadge">Delivery</b>
+        </div>
+        <div class="pb-row">
+          <span>Subtotal Produk:</span>
+          <span id="paymentSubtotalVal">Rp0</span>
+        </div>
+        <div class="pb-row">
+          <span>Ongkos Kirim:</span>
+          <span id="paymentShippingVal">Rp0</span>
+        </div>
+        <div class="pb-row">
+          <span>Status Pembayaran:</span>
+          <span class="badge warn-badge" id="paymentStatusBadge">Pending Payment (Belum Terverifikasi)</span>
+        </div>
+        <div class="pb-row total-row">
+          <span>Total Pembayaran:</span>
+          <b id="paymentTotal">Rp0</b>
+        </div>
       </div>
 
-      <p class="hint">Setelah transfer, klik tombol di bawah untuk konfirmasi otomatis ke WhatsApp Miss Matcha.</p>
+      <div class="disclaimer-box" style="margin:10px 0 14px;text-align:left;">
+        <b>ℹ️ Informasi QRIS Statis & Integrasi:</b>
+        <p style="margin:4px 0 0;">Saat ini pembayaran menggunakan <b>QRIS Statis Miss Matcha</b> (nominal transfer perlu disesuaikan manual sesuai Total Pembayaran di atas dan dikonfirmasi via WhatsApp). Integrasi <b>Payment Gateway QRIS Dinamis</b> (Midtrans/Xendit) memerlukan konfigurasi kredensial server sebelum verifikasi otomatis aktif.</p>
+      </div>
       <button class="button pink full" id="confirmPayment">Konfirmasi via WhatsApp 📲</button>
+    </div>
+  </div>
+
+  <!-- ADMIN DASHBOARD MODAL -->
+  <div class="overlay" id="adminOverlay">
+    <div class="modal admin-modal">
+      <div class="admin-header">
+        <div>
+          <small class="eyebrow">INTERNAL MANAGEMENT</small>
+          <h2>Admin Dashboard</h2>
+        </div>
+        <button class="close" data-close="adminOverlay">×</button>
+      </div>
+
+      <div class="admin-tabs">
+        <button type="button" class="admin-tab active" data-tab="orders">Daftar Pesanan (<span id="adminOrdersCount">0</span>)</button>
+        <button type="button" class="admin-tab" data-tab="settings">Pengaturan Ongkir & Maps API</button>
+      </div>
+
+      <!-- Tab 1: Orders -->
+      <div id="adminTabOrders" class="admin-tab-content">
+        <div class="admin-filter-bar">
+          <label>Filter Status:
+            <select id="adminStatusFilter">
+              <option value="all">Semua Status</option>
+              <option value="Pending Payment">Pending Payment</option>
+              <option value="Payment Verified">Payment Verified</option>
+              <option value="Processing">Processing</option>
+              <option value="Ready for Pickup / Ready for Delivery">Ready for Pickup / Ready for Delivery</option>
+              <option value="On Delivery">On Delivery</option>
+              <option value="Completed">Completed</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+          </label>
+          <button type="button" id="adminRefreshBtn" class="button outline small-btn">🔄 Refresh</button>
+        </div>
+
+        <div id="adminOrdersList" class="admin-orders-list"></div>
+      </div>
+
+      <!-- Tab 2: Settings -->
+      <div id="adminTabSettings" class="admin-tab-content" style="display:none;">
+        <form id="adminSettingsForm">
+          <div class="settings-group">
+            <h3>Konfigurasi Tarif Ongkos Kirim (Semarang)</h3>
+            <p class="hint">Tarif internal otomatis dihitung berdasarkan jarak berkendara dari lokasi operasional Tembalang, Semarang.</p>
+            
+            <div class="rate-grid">
+              <label>0 – 3 km (Rp)
+                <input type="number" id="rateTier1" required min="0" step="1000">
+              </label>
+              <label>> 3 – 6 km (Rp)
+                <input type="number" id="rateTier2" required min="0" step="1000">
+              </label>
+              <label>> 6 – 9 km (Rp)
+                <input type="number" id="rateTier3" required min="0" step="1000">
+              </label>
+              <label>> 9 – 12 km (Rp)
+                <input type="number" id="rateTier4" required min="0" step="1000">
+              </label>
+              <label>> 12 – 15 km (Rp)
+                <input type="number" id="rateTier5" required min="0" step="1000">
+              </label>
+              <label>Batas Maksimal Radius (km)
+                <input type="number" id="rateMaxKm" required min="1" max="50" step="1" value="15">
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <h3>Konfigurasi Google Maps API</h3>
+            <p class="hint">Masukkan Google Maps Browser Key (opsional untuk uji coba lokal; untuk produksi gunakan environment variable <code>GOOGLE_MAPS_BROWSER_KEY</code> dan <code>GOOGLE_ROUTES_SERVER_KEY</code> di Vercel).</p>
+            <label>Google Maps Browser API Key (Opsional)
+              <input type="text" id="adminGmapsKey" placeholder="AIzaSy...">
+            </label>
+            <small class="hint">Jika tidak dikonfigurasi, sistem otomatis menggunakan Interactive OpenStreetMap + OSRM road routing engine tanpa memblokir checkout.</small>
+          </div>
+
+          <div class="settings-group">
+            <h3>Status Integrasi Produksi</h3>
+            <div id="integrationStatusList" class="disclaimer-box" style="margin:0;">
+              <p>Memeriksa konfigurasi server...</p>
+            </div>
+          </div>
+
+          <button type="submit" class="button pink">Simpan Pengaturan</button>
+        </form>
+      </div>
     </div>
   </div>
 

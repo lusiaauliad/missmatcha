@@ -282,6 +282,13 @@ function shopPage() {
           <p>Refreshing handcrafted matcha drinks for your daily matcha fix.</p>
         </div>
 
+        <!-- Delivery Disclaimer Banner -->
+        <div class="disclaimer-box" style="margin-bottom: 24px;">
+          <b>🛵 Informasi Layanan Pengiriman Miss Matcha:</b>
+          <p>Miss Matcha currently provides delivery services within Semarang City only. This limitation is intended to maintain the freshness, quality, and taste of our milk-based beverages during delivery. Orders outside Semarang City are currently unavailable.</p>
+          <small>Delivery fees are calculated based on the distance from our operational location in Tembalang, Semarang.</small>
+        </div>
+
         ${categories.length > 1 ? `
         <div class="product-filters">
           <button class="filter ${currentFilter === "all" ? "active" : ""}" data-filter="all">All Products</button>
@@ -463,6 +470,11 @@ function openProduct(id) {
       <input id="productQty" type="number" min="1" max="50" value="1">
     </label>
 
+    <div class="disclaimer-box" style="margin:12px 0;font-size:11px;">
+      <b>🛵 Info Pengiriman:</b>
+      <p style="margin:4px 0 0;">Miss Matcha currently provides delivery services within Semarang City only. Delivery fees are calculated based on the distance from our operational location in Tembalang, Semarang.</p>
+    </div>
+
     <button class="button pink full" id="addProductButton">Add to Cart</button>
   `;
 
@@ -573,15 +585,53 @@ $("#cartItems").addEventListener("click", event => {
   }
 });
 
-/* ACCOUNT - OPTIONAL */
+/* ACCOUNT & PROFILE MANAGEMENT */
+
+let accountFromCheckout = false;
+
+function openAccountModal(fromCheckout = false) {
+  accountFromCheckout = fromCheckout;
+  if (customer) {
+    $("#accountName").value = customer.name || "";
+    $("#accountPhone").value = customer.phone || "";
+    $("#accountMessage").textContent = "Your details are saved on this device.";
+  } else {
+    $("#accountName").value = "";
+    $("#accountPhone").value = "";
+    $("#accountMessage").textContent = "";
+  }
+
+  if (fromCheckout) {
+    if ($("#accountEyebrow")) $("#accountEyebrow").textContent = "LENGKAPI DATA PEMESAN";
+    if ($("#accountTitle")) $("#accountTitle").textContent = "Data Pemesan";
+    if ($("#accountSubtitle")) $("#accountSubtitle").textContent = "Silakan lengkapi nama dan nomor WhatsApp Anda untuk melanjutkan pemesanan.";
+    if ($("#saveAccountBtn")) $("#saveAccountBtn").textContent = "Simpan & Lanjut ke Checkout ↗";
+    if ($("#resetAccountBtn")) $("#resetAccountBtn").style.display = "none";
+  } else {
+    if ($("#accountEyebrow")) $("#accountEyebrow").textContent = "WELCOME TO MISS MATCHA";
+    if ($("#accountTitle")) $("#accountTitle").textContent = "My Account";
+    if ($("#accountSubtitle")) $("#accountSubtitle").textContent = "Save your details to make your next order easier.";
+    if ($("#saveAccountBtn")) $("#saveAccountBtn").textContent = "Save My Details";
+    if ($("#resetAccountBtn")) $("#resetAccountBtn").style.display = (customer && customer.name) ? "block" : "none";
+  }
+
+  openModal("accountOverlay");
+}
+
+if ($("#resetAccountBtn")) {
+  $("#resetAccountBtn").addEventListener("click", () => {
+    customer = null;
+    localStorage.removeItem("mmCustomer");
+    $("#accountName").value = "";
+    $("#accountPhone").value = "";
+    $("#accountMessage").textContent = "Data akun telah dihapus dari perangkat ini.";
+    $("#resetAccountBtn").style.display = "none";
+    showToast("Data akun berhasil dihapus.");
+  });
+}
 
 $("#accountButton").addEventListener("click", () => {
-  if (customer) {
-    $("#accountName").value = customer.name;
-    $("#accountPhone").value = customer.phone;
-    $("#accountMessage").textContent = "Your details are saved on this device.";
-  }
-  openModal("accountOverlay");
+  openAccountModal(false);
 });
 
 $("#accountForm").addEventListener("submit", event => {
@@ -593,15 +643,804 @@ $("#accountForm").addEventListener("submit", event => {
   };
 
   localStorage.setItem("mmCustomer", JSON.stringify(customer));
-  $("#accountMessage").textContent = "Your details have been saved ♡";
-  showToast("Account details saved.");
+
+  // Sync with checkout form fields
+  if ($("#buyerName")) $("#buyerName").value = customer.name;
+  if ($("#buyerPhone")) $("#buyerPhone").value = customer.phone;
+
+  closeModal("accountOverlay");
+
+  if (accountFromCheckout) {
+    // Option B: redirected from checkout flow
+    showToast("Your details have been saved. Please continue with your checkout.");
+    setMethod(selectedOrderMethod || "Delivery");
+    openModal("checkoutOverlay");
+  } else {
+    // Option A: filled before shopping
+    showToast("Your details have been saved successfully. You can now explore our products!");
+    navigate("shop");
+  }
 });
 
-/* CHECKOUT - DOES NOT REQUIRE LOGIN */
+/* ----------------------------------------------------
+   OPERATIONAL LOCATIONS & CONFIGURATIONS
+---------------------------------------------------- */
+
+// Operational kitchen in Tembalang, Semarang (Origin for Delivery road distance)
+const OPERATIONAL_ORIGIN = {
+  name: "Miss Matcha Operational Kitchen, Tembalang, Semarang",
+  lat: -7.0526,
+  lng: 110.4350
+};
+
+// Self Pickup Location at Kos Ning House, Galangsewu
+const SELF_PICKUP_LOCATION = {
+  name: "Kos Ning House, Galangsewu, Tembalang, Semarang.",
+  lat: -7.0558,
+  lng: 110.4395,
+  mapsUrl: "https://maps.app.goo.gl/Ft563yjXVgDTLiBj9?g_st=iw"
+};
+
+// Default Shipping Fee Configuration (Configurable via Admin)
+const DEFAULT_SHIPPING_CONFIG = {
+  tier1_max: 3, tier1_fee: 8000,
+  tier2_max: 6, tier2_fee: 12000,
+  tier3_max: 9, tier3_fee: 16000,
+  tier4_max: 12, tier4_fee: 20000,
+  tier5_max: 15, tier5_fee: 25000,
+  max_km: 15,
+  gmaps_api_key: ""
+};
+
+function getShippingConfig() {
+  const saved = localStorage.getItem("mmShippingConfig");
+  if (!saved) return { ...DEFAULT_SHIPPING_CONFIG };
+  try {
+    return { ...DEFAULT_SHIPPING_CONFIG, ...JSON.parse(saved) };
+  } catch (e) {
+    return { ...DEFAULT_SHIPPING_CONFIG };
+  }
+}
+
+function saveShippingConfig(config) {
+  localStorage.setItem("mmShippingConfig", JSON.stringify(config));
+}
+
+// Global checkout state variables
+let selectedOrderMethod = "Delivery"; // "Delivery" or "Pickup"
+let currentPinLocation = { lat: -7.0526, lng: 110.4350, address: "Tembalang, Semarang" };
+let confirmedDelivery = null; // { lat, lng, address, distanceKm, durationMin, shippingFee, isWithinSemarang, isAvailable }
+let checkedPickupTravel = null; // { distanceKm, durationMin, originAddress, originCoords } (for Self Pickup)
+let deliveryMapInstance = null;
+let deliveryMarkerInstance = null;
+let googleMapInstance = null;
+let googleMarkerInstance = null;
+let googlePlacesAttached = false;
+let googleMapsLoadingPromise = null;
+
+let runtimePublicConfig = {
+  googleMapsBrowserKey: "",
+  hasRoutesServerKey: false,
+  paymentGatewayConfigured: false,
+  paymentProvider: "Static QRIS (Manual Verification)",
+  databaseConfigured: false
+};
+
+async function fetchPublicConfig() {
+  try {
+    const resp = await fetch("/api/public-config");
+    if (resp.ok) {
+      const contentType = resp.headers.get("content-type") || "";
+      if (contentType.includes("application/json")) {
+        const data = await resp.json();
+        runtimePublicConfig = { ...runtimePublicConfig, ...data };
+      }
+    }
+  } catch (e) {
+    // Running in static/local preview mode without /api serverless functions
+  }
+}
+
+function getEffectiveGoogleMapsKey() {
+  const cfg = getShippingConfig();
+  return (cfg.gmaps_api_key || runtimePublicConfig.googleMapsBrowserKey || "").trim();
+}
+
+function loadGoogleMapsScript(apiKey) {
+  if (!apiKey) return Promise.resolve(false);
+  if (window.google && window.google.maps && window.google.maps.places) {
+    return Promise.resolve(true);
+  }
+  if (googleMapsLoadingPromise) return googleMapsLoadingPromise;
+
+  googleMapsLoadingPromise = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve(Boolean(window.google && window.google.maps));
+    script.onerror = () => {
+      googleMapsLoadingPromise = null;
+      resolve(false);
+    };
+    document.head.appendChild(script);
+  });
+  return googleMapsLoadingPromise;
+}
+
+function formatDuration(minutes) {
+  const mins = Math.max(1, Math.round(minutes || 0));
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h} jam ${m} menit` : `${h} jam`;
+  }
+  return `${mins} menit`;
+}
+
+// Calculate actual road distance and travel time
+async function calculateRoadDistance(origin, destination) {
+  // 1. Server-side Google Routes API v2 proxy (/api/routes)
+  try {
+    const apiResp = await fetch("/api/routes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ origin, destination })
+    });
+    if (apiResp.ok) {
+      const contentType = apiResp.headers.get("content-type") || "";
+      if (contentType.includes("application/json")) {
+        const data = await apiResp.json();
+        if (typeof data.distanceKm === "number") {
+          return {
+            distanceKm: data.distanceKm,
+            durationMin: data.durationMin || 1,
+            provider: "Google Routes API"
+          };
+        }
+      }
+    }
+  } catch (err) {
+    // Fallback when running statically without /api/routes
+  }
+
+  // 2. Google Maps JS DirectionsService (if Browser Key is configured)
+  const gmKey = getEffectiveGoogleMapsKey();
+  if (gmKey && window.google && google.maps && google.maps.DirectionsService) {
+    try {
+      const directionsService = new google.maps.DirectionsService();
+      const res = await new Promise((resolve, reject) => {
+        directionsService.route({
+          origin: new google.maps.LatLng(origin.lat, origin.lng),
+          destination: new google.maps.LatLng(destination.lat, destination.lng),
+          travelMode: google.maps.TravelMode.DRIVING
+        }, (result, status) => {
+          if (status === google.maps.DirectionsStatus.OK) resolve(result);
+          else reject(status);
+        });
+      });
+      const leg = res.routes[0].legs[0];
+      return {
+        distanceKm: parseFloat((leg.distance.value / 1000).toFixed(1)),
+        durationMin: Math.max(1, Math.round(leg.duration.value / 60)),
+        provider: "Google Maps Directions"
+      };
+    } catch (err) {
+      console.warn("Google Maps Directions failed, using OSRM routing:", err);
+    }
+  }
+
+  // 3. Real road routing via OSRM public engine
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=false`;
+    const resp = await fetch(url);
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data.code === "Ok" && data.routes && data.routes.length > 0) {
+        const route = data.routes[0];
+        return {
+          distanceKm: parseFloat((route.distance / 1000).toFixed(1)),
+          durationMin: Math.max(1, Math.round(route.duration / 60)),
+          provider: "OSRM Road Engine"
+        };
+      }
+    }
+  } catch (err) {
+    console.warn("OSRM routing request failed:", err);
+  }
+
+  // 4. Fallback Haversine with 1.35x road curvature factor
+  const R = 6371;
+  const dLat = (destination.lat - origin.lat) * Math.PI / 180;
+  const dLng = (destination.lng - origin.lng) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(origin.lat * Math.PI / 180) * Math.cos(destination.lat * Math.PI / 180) *
+            Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const rawDist = R * c * 1.35;
+  return {
+    distanceKm: parseFloat(rawDist.toFixed(1)),
+    durationMin: Math.max(1, Math.round(rawDist * 3)),
+    provider: "Estimated Fallback"
+  };
+}
+
+// Validate destination is strictly within Semarang City (Kota Semarang)
+function isLocationWithinSemarang(lat, lng, addressText = "") {
+  const inCityBounds = (lat >= -7.125 && lat <= -6.935 && lng >= 110.26 && lng <= 110.505);
+  if (addressText) {
+    const lower = addressText.toLowerCase();
+    const outsideKeywords = [
+      "kabupaten semarang",
+      "kab. semarang",
+      "semarang regency",
+      "ungaran",
+      "kendal",
+      "demak",
+      "mranggen",
+      "karangawen",
+      "sayung",
+      "kaliwungu",
+      "boja",
+      "bergas",
+      "bawen",
+      "ambarawa",
+      "salatiga",
+      "pringapus",
+      "magelang",
+      "solo",
+      "surakarta",
+      "yogyakarta",
+      "jakarta"
+    ];
+    if (outsideKeywords.some(kw => lower.includes(kw))) {
+      return false;
+    }
+    if (lower.includes("kota semarang") || lower.includes("semarang city")) {
+      return inCityBounds || true;
+    }
+    if (lower.includes("semarang")) {
+      return inCityBounds;
+    }
+  }
+  return inCityBounds;
+}
+
+// Evaluate shipping fee tiers
+function evaluateDeliveryFee(distanceKm, isWithinSemarang) {
+  const cfg = getShippingConfig();
+  if (!isWithinSemarang) {
+    return {
+      available: false,
+      fee: 0,
+      reason: "Lokasi berada di luar wilayah Kota Semarang. Layanan pengiriman belum tersedia."
+    };
+  }
+  if (distanceKm > cfg.max_km) {
+    return {
+      available: false,
+      fee: 0,
+      reason: `Jarak pengantaran (${distanceKm} km) melebihi batas maksimal ${cfg.max_km} km. Pengiriman tidak tersedia.`
+    };
+  }
+
+  let fee = cfg.tier5_fee;
+  if (distanceKm <= cfg.tier1_max) fee = cfg.tier1_fee;
+  else if (distanceKm <= cfg.tier2_max) fee = cfg.tier2_fee;
+  else if (distanceKm <= cfg.tier3_max) fee = cfg.tier3_fee;
+  else if (distanceKm <= cfg.tier4_max) fee = cfg.tier4_fee;
+  else if (distanceKm <= cfg.tier5_max) fee = cfg.tier5_fee;
+
+  return {
+    available: true,
+    fee: fee,
+    reason: ""
+  };
+}
+
+/* ----------------------------------------------------
+   INTERACTIVE MAP PICKER
+---------------------------------------------------- */
+
+async function reverseGeocode(lat, lng) {
+  if (window.google && google.maps && google.maps.Geocoder) {
+    try {
+      const geocoder = new google.maps.Geocoder();
+      const res = await new Promise((resolve, reject) => {
+        geocoder.geocode({ location: { lat, lng } }, (results, status) => {
+          if (status === "OK" && results && results[0]) resolve(results[0].formatted_address);
+          else reject(status);
+        });
+      });
+      return res;
+    } catch (e) {
+      // Fallback to Nominatim
+    }
+  }
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
+    const resp = await fetch(url, { headers: { "Accept-Language": "id,en" } });
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data && data.display_name) {
+        return data.display_name;
+      }
+    }
+  } catch (e) {
+    console.warn("Reverse geocode failed:", e);
+  }
+  return `Koordinat (${lat.toFixed(5)}, ${lng.toFixed(5)}), Semarang`;
+}
+
+async function handlePinMoved(lat, lng, knownAddress = "") {
+  currentPinLocation.lat = lat;
+  currentPinLocation.lng = lng;
+  const addr = knownAddress || (await reverseGeocode(lat, lng));
+  currentPinLocation.address = addr;
+  const input = $("#mapSearchInput");
+  if (input && !knownAddress) input.value = addr;
+
+  // Keep confirmed fee synchronized whenever customer changes delivery location
+  if (confirmedDelivery) {
+    await confirmDeliveryLocation(true);
+  }
+}
+
+async function initDeliveryMap() {
+  const mapContainer = $("#deliveryMap");
+  if (!mapContainer) return;
+
+  const initialLat = currentPinLocation.lat;
+  const initialLng = currentPinLocation.lng;
+
+  // Prefer Google Maps JS API + Places Autocomplete when key is configured
+  const gmKey = getEffectiveGoogleMapsKey();
+  if (gmKey) {
+    const loaded = await loadGoogleMapsScript(gmKey);
+    if (loaded && window.google && google.maps) {
+      if (deliveryMapInstance) {
+        deliveryMapInstance.remove();
+        deliveryMapInstance = null;
+        deliveryMarkerInstance = null;
+      }
+
+      if (!googleMapInstance) {
+        mapContainer.innerHTML = "";
+        googleMapInstance = new google.maps.Map(mapContainer, {
+          center: { lat: initialLat, lng: initialLng },
+          zoom: 14,
+          mapTypeControl: false,
+          streetViewControl: false
+        });
+
+        // Operational origin marker
+        new google.maps.Marker({
+          position: { lat: OPERATIONAL_ORIGIN.lat, lng: OPERATIONAL_ORIGIN.lng },
+          map: googleMapInstance,
+          title: OPERATIONAL_ORIGIN.name,
+          label: { text: "Kitchen", color: "#fff", fontSize: "10px", fontWeight: "bold" }
+        });
+
+        // Draggable customer destination pin
+        googleMarkerInstance = new google.maps.Marker({
+          position: { lat: initialLat, lng: initialLng },
+          map: googleMapInstance,
+          draggable: true,
+          title: "Titik Pengantaran"
+        });
+
+        googleMarkerInstance.addListener("dragend", async () => {
+          const pos = googleMarkerInstance.getPosition();
+          await handlePinMoved(pos.lat(), pos.lng());
+        });
+
+        googleMapInstance.addListener("click", async (e) => {
+          googleMarkerInstance.setPosition(e.latLng);
+          await handlePinMoved(e.latLng.lat(), e.latLng.lng());
+        });
+
+        // Attach Google Places Autocomplete
+        const searchInput = $("#mapSearchInput");
+        if (searchInput && google.maps.places && !googlePlacesAttached) {
+          const autocomplete = new google.maps.places.Autocomplete(searchInput, {
+            componentRestrictions: { country: "id" },
+            fields: ["formatted_address", "geometry", "name"]
+          });
+          autocomplete.addListener("place_changed", async () => {
+            const place = autocomplete.getPlace();
+            if (place.geometry && place.geometry.location) {
+              const loc = place.geometry.location;
+              googleMapInstance.setCenter(loc);
+              googleMapInstance.setZoom(15);
+              googleMarkerInstance.setPosition(loc);
+              await handlePinMoved(loc.lat(), loc.lng(), place.formatted_address || place.name);
+              showToast("Titik lokasi dipilih! Silakan cek ongkir atau klik Confirm Location.");
+            }
+          });
+          googlePlacesAttached = true;
+        }
+      } else {
+        googleMapInstance.setCenter({ lat: initialLat, lng: initialLng });
+        if (googleMarkerInstance) googleMarkerInstance.setPosition({ lat: initialLat, lng: initialLng });
+      }
+      return;
+    }
+  }
+
+  // Fallback: Interactive OpenStreetMap (Leaflet)
+  if (typeof L === "undefined") {
+    mapContainer.innerHTML = `<div style="padding:40px 20px;text-align:center;color:var(--muted);font-size:12px;">Memuat peta interaktif...</div>`;
+    return;
+  }
+
+  if (deliveryMapInstance) {
+    setTimeout(() => {
+      deliveryMapInstance.invalidateSize();
+      deliveryMapInstance.setView([initialLat, initialLng], 14);
+      if (deliveryMarkerInstance) deliveryMarkerInstance.setLatLng([initialLat, initialLng]);
+    }, 200);
+    return;
+  }
+
+  mapContainer.innerHTML = "";
+  deliveryMapInstance = L.map("deliveryMap", {
+    center: [initialLat, initialLng],
+    zoom: 14,
+    scrollWheelZoom: true
+  });
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "© OpenStreetMap"
+  }).addTo(deliveryMapInstance);
+
+  // Add marker for operational kitchen (origin)
+  const originIcon = L.divIcon({
+    className: "custom-map-icon",
+    html: `<div style="background:#596641;color:white;padding:3px 7px;border-radius:12px;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.3);">🏠 Kitchen Tembalang</div>`,
+    iconSize: [120, 24],
+    iconAnchor: [60, 12]
+  });
+  L.marker([OPERATIONAL_ORIGIN.lat, OPERATIONAL_ORIGIN.lng], { icon: originIcon }).addTo(deliveryMapInstance);
+
+  // Draggable customer destination marker
+  deliveryMarkerInstance = L.marker([initialLat, initialLng], {
+    draggable: true,
+    autoPan: true
+  }).addTo(deliveryMapInstance);
+
+  deliveryMarkerInstance.on("dragend", async () => {
+    const pos = deliveryMarkerInstance.getLatLng();
+    await handlePinMoved(pos.lat, pos.lng);
+  });
+
+  deliveryMapInstance.on("click", async (e) => {
+    deliveryMarkerInstance.setLatLng(e.latlng);
+    await handlePinMoved(e.latlng.lat, e.latlng.lng);
+  });
+
+  setTimeout(() => {
+    deliveryMapInstance.invalidateSize();
+  }, 300);
+}
+
+// Use current browser geolocation
+async function useCurrentLocationForDelivery() {
+  if (!navigator.geolocation) {
+    showToast("Browser tidak mendukung geolokasi.");
+    return;
+  }
+  showToast("Mencari titik lokasi saat ini...");
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+
+      if (googleMapInstance && googleMarkerInstance) {
+        googleMapInstance.setCenter({ lat, lng });
+        googleMapInstance.setZoom(15);
+        googleMarkerInstance.setPosition({ lat, lng });
+      }
+      if (deliveryMapInstance && deliveryMarkerInstance) {
+        deliveryMapInstance.setView([lat, lng], 15);
+        deliveryMarkerInstance.setLatLng([lat, lng]);
+      }
+
+      await handlePinMoved(lat, lng);
+      if (!confirmedDelivery) {
+        showToast("Lokasi saat ini berhasil ditemukan! Klik Confirm Location.");
+      }
+    },
+    (err) => {
+      console.warn("Geolocation denied or error:", err);
+      showToast("Izin lokasi tidak diberikan. Silakan cari alamat atau geser pin pada peta.");
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+}
+
+// Search address using Google Geocoder or Nominatim
+async function searchAddressInSemarang() {
+  const input = $("#mapSearchInput");
+  if (!input) return;
+  const query = input.value.trim();
+  if (!query) {
+    showToast("Ketik alamat yang ingin dicari.");
+    return;
+  }
+
+  showToast("Mencari alamat di Semarang...");
+  if (window.google && google.maps && google.maps.Geocoder) {
+    try {
+      const geocoder = new google.maps.Geocoder();
+      const res = await new Promise((resolve, reject) => {
+        geocoder.geocode({ address: query + ", Semarang, Indonesia", componentRestrictions: { country: "ID" } }, (results, status) => {
+          if (status === "OK" && results && results[0]) resolve(results[0]);
+          else reject(status);
+        });
+      });
+      const loc = res.geometry.location;
+      const lat = loc.lat();
+      const lng = loc.lng();
+      if (googleMapInstance && googleMarkerInstance) {
+        googleMapInstance.setCenter({ lat, lng });
+        googleMapInstance.setZoom(15);
+        googleMarkerInstance.setPosition({ lat, lng });
+      }
+      await handlePinMoved(lat, lng, res.formatted_address);
+      if (!confirmedDelivery) showToast("Titik lokasi ditemukan! Klik Confirm Location.");
+      return;
+    } catch (e) {
+      // Fallback to Nominatim
+    }
+  }
+
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query + " Semarang")}&limit=1`;
+    const resp = await fetch(url);
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data && data.length > 0) {
+        const lat = parseFloat(data[0].lat);
+        const lng = parseFloat(data[0].lon);
+
+        if (googleMapInstance && googleMarkerInstance) {
+          googleMapInstance.setCenter({ lat, lng });
+          googleMapInstance.setZoom(15);
+          googleMarkerInstance.setPosition({ lat, lng });
+        }
+        if (deliveryMapInstance && deliveryMarkerInstance) {
+          deliveryMapInstance.setView([lat, lng], 15);
+          deliveryMarkerInstance.setLatLng([lat, lng]);
+        }
+
+        await handlePinMoved(lat, lng, data[0].display_name);
+        if (!confirmedDelivery) {
+          showToast("Titik lokasi ditemukan! Silakan periksa dan klik Confirm Location.");
+        }
+        return;
+      }
+    }
+    showToast("Alamat tidak ditemukan. Silakan geser pin manual pada peta.");
+  } catch (e) {
+    console.warn("Geocoding failed:", e);
+    showToast("Pencarian alamat gagal. Silakan geser pin pada peta.");
+  }
+}
+
+// Confirm Delivery Location
+async function confirmDeliveryLocation(isAutoUpdate = false) {
+  if (!isAutoUpdate) showToast("Menghitung jarak & rute jalan...");
+  const lat = currentPinLocation.lat;
+  const lng = currentPinLocation.lng;
+  let address = currentPinLocation.address;
+  if (!address || address.startsWith("Koordinat")) {
+    address = await reverseGeocode(lat, lng);
+    currentPinLocation.address = address;
+  }
+
+  const road = await calculateRoadDistance(OPERATIONAL_ORIGIN, { lat, lng });
+  const isWithinSemarang = isLocationWithinSemarang(lat, lng, address);
+  const feeEval = evaluateDeliveryFee(road.distanceKm, isWithinSemarang);
+
+  confirmedDelivery = {
+    lat: lat,
+    lng: lng,
+    address: address,
+    distanceKm: road.distanceKm,
+    durationMin: road.durationMin,
+    shippingFee: feeEval.fee,
+    isWithinSemarang: isWithinSemarang,
+    isAvailable: feeEval.available,
+    reason: feeEval.reason
+  };
+
+  // Update Confirmed Card UI
+  const addrEl = $("#confirmedAddressText");
+  const distEl = $("#deliveryDistanceBadge");
+  const feeEl = $("#calculatedShippingFee");
+  const warnEl = $("#deliveryWarning");
+  const badgeEl = $("#serviceAreaBadge");
+
+  if (addrEl) addrEl.textContent = address;
+  if (distEl) distEl.textContent = `Jarak: ${road.distanceKm} km (~${formatDuration(road.durationMin)})`;
+  if (feeEl) feeEl.textContent = feeEval.available ? money(feeEval.fee) : "Tidak Tersedia";
+
+  if (badgeEl) {
+    if (isWithinSemarang && feeEval.available) {
+      badgeEl.className = "badge green-badge";
+      badgeEl.textContent = "✓ Dalam Area Semarang";
+    } else {
+      badgeEl.className = "badge warn-badge";
+      badgeEl.textContent = "✕ Di Luar Area Layanan";
+    }
+  }
+
+  if (warnEl) {
+    if (!feeEval.available) {
+      warnEl.style.display = "block";
+      warnEl.textContent = feeEval.reason;
+    } else {
+      warnEl.style.display = "none";
+    }
+  }
+
+  renderCheckoutSummary();
+
+  if (feeEval.available) {
+    showToast(`Lokasi diperbarui: ${road.distanceKm} km · Ongkir ${money(feeEval.fee)}`);
+  } else {
+    showToast(feeEval.reason);
+  }
+}
+
+/* ----------------------------------------------------
+   SELF PICKUP DISTANCE & TRAVEL TIME CHECKER
+---------------------------------------------------- */
+
+async function calculatePickupDistance(originCoords, originLabel = "Lokasi Anda") {
+  showToast("Menghitung jarak & waktu tempuh ke lokasi pickup...");
+  const road = await calculateRoadDistance(originCoords, SELF_PICKUP_LOCATION);
+
+  checkedPickupTravel = {
+    distanceKm: road.distanceKm,
+    durationMin: road.durationMin,
+    originAddress: originLabel,
+    originCoords: originCoords
+  };
+
+  const resBox = $("#pickupDistanceResult");
+  const distVal = $("#pickupDistanceVal");
+  const timeVal = $("#pickupTravelTimeVal");
+  const routeLink = $("#pickupRouteLink");
+
+  if (distVal) distVal.textContent = `${road.distanceKm} km`;
+  if (timeVal) timeVal.textContent = `~${formatDuration(road.durationMin)} berkendara`;
+  if (routeLink) {
+    routeLink.href = `https://www.google.com/maps/dir/?api=1&origin=${originCoords.lat},${originCoords.lng}&destination=${SELF_PICKUP_LOCATION.lat},${SELF_PICKUP_LOCATION.lng}&travelmode=driving`;
+  }
+  if (resBox) resBox.style.display = "block";
+
+  renderCheckoutSummary();
+  showToast("Jarak & estimasi waktu tempuh berhasil dihitung!");
+}
+
+function handleCheckPickupDistance() {
+  if (!navigator.geolocation) {
+    $("#manualPickupOriginBox").style.display = "block";
+    showToast("Silakan masukkan alamat awal Anda.");
+    return;
+  }
+
+  showToast("Mendeteksi lokasi saat ini...");
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      calculatePickupDistance(coords, "Lokasi GPS Pelanggan");
+    },
+    (err) => {
+      console.warn("Geolocation permission denied:", err);
+      const manualBox = $("#manualPickupOriginBox");
+      if (manualBox) manualBox.style.display = "block";
+      showToast("Izin lokasi tidak diberikan. Masukkan alamat awal secara manual di bawah.");
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+}
+
+async function handleManualPickupDistance() {
+  const input = $("#pickupOriginInput");
+  if (!input) return;
+  const query = input.value.trim();
+  if (!query) {
+    showToast("Masukkan alamat asal Anda di Semarang.");
+    return;
+  }
+  showToast("Mencari titik alamat awal...");
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query + " Semarang")}&limit=1`;
+    const resp = await fetch(url);
+    if (resp.ok) {
+      const data = await resp.json();
+      if (data && data.length > 0) {
+        const coords = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+        await calculatePickupDistance(coords, query);
+        return;
+      }
+    }
+    showToast("Alamat awal tidak ditemukan. Coba tambahkan kata Semarang atau nama kecamatan.");
+  } catch (e) {
+    showToast("Gagal menghitung jarak. Silakan coba lagi.");
+  }
+}
+
+/* ----------------------------------------------------
+   CHECKOUT & ORDER SUMMARY SYNCHRONIZATION
+---------------------------------------------------- */
+
+function setMethod(method) {
+  selectedOrderMethod = method;
+  const deliveryCard = $("#methodCardDelivery");
+  const pickupCard = $("#methodCardPickup");
+  const deliverySection = $("#deliverySection");
+  const pickupSection = $("#pickupSection");
+  const dateInput = $("#pickupDate");
+  const timeInput = $("#pickupTime");
+
+  if (method === "Delivery") {
+    if (deliveryCard) deliveryCard.classList.add("active");
+    if (pickupCard) pickupCard.classList.remove("active");
+    if (deliverySection) deliverySection.style.display = "block";
+    if (pickupSection) pickupSection.style.display = "none";
+    if (dateInput) dateInput.required = false;
+    if (timeInput) timeInput.required = false;
+    initDeliveryMap();
+  } else {
+    if (deliveryCard) deliveryCard.classList.remove("active");
+    if (pickupCard) pickupCard.classList.add("active");
+    if (deliverySection) deliverySection.style.display = "none";
+    if (pickupSection) pickupSection.style.display = "block";
+
+    // Set default pickup date & time and enable required validation only in Pickup mode
+    const today = new Date().toISOString().split("T")[0];
+    if (dateInput) {
+      dateInput.required = true;
+      dateInput.min = today;
+      if (!dateInput.value) dateInput.value = today;
+    }
+    if (timeInput) {
+      timeInput.required = true;
+      if (!timeInput.value) {
+        const nextHour = new Date(Date.now() + 3600000);
+        const hh = String(nextHour.getHours()).padStart(2, "0");
+        timeInput.value = `${hh}:00`;
+      }
+    }
+  }
+
+  renderCheckoutSummary();
+}
 
 function renderCheckoutSummary() {
   const summaryEl = $("#checkoutSummary");
   if (!summaryEl) return;
+
+  const subtotal = totalCart();
+  let shippingFee = 0;
+
+  if (selectedOrderMethod === "Delivery") {
+    if (confirmedDelivery && confirmedDelivery.isAvailable) {
+      shippingFee = confirmedDelivery.shippingFee;
+    } else {
+      shippingFee = 0;
+    }
+  } else {
+    shippingFee = 0; // Self pickup is always Rp0
+  }
+
+  const finalTotal = subtotal + shippingFee;
+
+  // Mini Items List
   summaryEl.innerHTML = `
     <div class="mini-order-list">
       ${cart.map(item => {
@@ -618,16 +1457,66 @@ function renderCheckoutSummary() {
       }).join("")}
     </div>
   `;
+
+  // Line items
+  if ($("#summarySubtotal")) $("#summarySubtotal").textContent = money(subtotal);
+  if ($("#summaryMethodText")) $("#summaryMethodText").textContent = selectedOrderMethod === "Delivery" ? "Delivery (Diantar)" : "Self Pickup (Ambil Sendiri)";
+
+  const locLabel = $("#summaryLocationLabel");
+  const locVal = $("#summaryLocationVal");
+  if (locLabel && locVal) {
+    if (selectedOrderMethod === "Delivery") {
+      locLabel.textContent = "Alamat Pengantaran:";
+      locVal.textContent = confirmedDelivery ? confirmedDelivery.address : "(Tentukan & konfirmasi titik di peta)";
+    } else {
+      locLabel.textContent = "Lokasi Pickup:";
+      locVal.textContent = "Kos Ning House, Galangsewu, Tembalang, Semarang.";
+    }
+  }
+
+  const distRow = $("#summaryDistanceRow");
+  const distVal = $("#summaryDistanceVal");
+  if (distRow && distVal) {
+    if (selectedOrderMethod === "Delivery") {
+      distRow.style.display = "flex";
+      distVal.textContent = confirmedDelivery ? `${confirmedDelivery.distanceKm} km` : "-";
+    } else {
+      distRow.style.display = "none";
+    }
+  }
+
+  const pickupTravelRow = $("#summaryPickupTravelRow");
+  const pickupTravelVal = $("#summaryPickupTravelVal");
+  if (pickupTravelRow && pickupTravelVal) {
+    if (selectedOrderMethod === "Pickup" && checkedPickupTravel) {
+      pickupTravelRow.style.display = "flex";
+      pickupTravelVal.textContent = `${checkedPickupTravel.distanceKm} km (~${formatDuration(checkedPickupTravel.durationMin)})`;
+    } else {
+      pickupTravelRow.style.display = "none";
+    }
+  }
+
+  const shipFeeEl = $("#summaryShippingFee");
+  if (shipFeeEl) {
+    if (selectedOrderMethod === "Pickup") {
+      shipFeeEl.textContent = "Rp0 (Self Pickup)";
+    } else {
+      shipFeeEl.textContent = confirmedDelivery && confirmedDelivery.isAvailable ? money(shippingFee) : (confirmedDelivery ? "Tidak Tersedia" : "Dihitung dari Peta");
+    }
+  }
+
+  if ($("#checkoutTotal")) $("#checkoutTotal").textContent = money(finalTotal);
+
+  // Sync Payment Modal
+  if ($("#paymentMethodBadge")) $("#paymentMethodBadge").textContent = selectedOrderMethod === "Delivery" ? "Delivery (Semarang)" : "Self Pickup (Tembalang)";
+  if ($("#paymentSubtotalVal")) $("#paymentSubtotalVal").textContent = money(subtotal);
+  if ($("#paymentShippingVal")) $("#paymentShippingVal").textContent = money(shippingFee);
+  if ($("#paymentTotal")) $("#paymentTotal").textContent = money(finalTotal);
 }
 
-function updateDeliveryFields() {
-  const isDelivery = $("#deliveryMethod").value === "Delivery";
-  const addressLabel = $("#addressLabel");
-  if (addressLabel) {
-    addressLabel.style.display = isDelivery ? "block" : "none";
-  }
-  $("#shippingAddress").required = isDelivery;
-}
+/* ----------------------------------------------------
+   CHECKOUT SUBMISSION & WHATSAPP GENERATION
+---------------------------------------------------- */
 
 $("#goCheckout").addEventListener("click", () => {
   if (!cart.length) {
@@ -635,45 +1524,150 @@ $("#goCheckout").addEventListener("click", () => {
     return;
   }
 
-  $("#buyerName").value = customer?.name || "";
-  $("#buyerPhone").value = customer?.phone || "";
-  $("#checkoutTotal").textContent = money(totalCart());
-  renderCheckoutSummary();
-  updateDeliveryFields();
-
   closeModal("cartOverlay");
+
+  // Option B: Check if customer details exist. If not, open My Account first as step in checkout
+  if (!customer || !customer.name || !customer.phone) {
+    openAccountModal(true);
+    return;
+  }
+
+  $("#buyerName").value = customer.name;
+  $("#buyerPhone").value = customer.phone;
+
+  setMethod(selectedOrderMethod || "Delivery");
   openModal("checkoutOverlay");
 });
 
-$("#deliveryMethod").addEventListener("change", updateDeliveryFields);
+// Method radio events
+document.querySelectorAll("input[name='orderMethod']").forEach(radio => {
+  radio.addEventListener("change", (e) => {
+    setMethod(e.target.value);
+  });
+});
 
+// Map control buttons
+if ($("#mapSearchBtn")) $("#mapSearchBtn").addEventListener("click", searchAddressInSemarang);
+if ($("#mapSearchInput")) {
+  $("#mapSearchInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      searchAddressInSemarang();
+    }
+  });
+}
+if ($("#useCurrentLocationBtn")) $("#useCurrentLocationBtn").addEventListener("click", useCurrentLocationForDelivery);
+if ($("#confirmLocationBtn")) $("#confirmLocationBtn").addEventListener("click", confirmDeliveryLocation);
+
+// Pickup distance buttons
+if ($("#checkPickupDistanceBtn")) $("#checkPickupDistanceBtn").addEventListener("click", handleCheckPickupDistance);
+if ($("#showManualPickupBtn")) {
+  $("#showManualPickupBtn").addEventListener("click", () => {
+    const manualBox = $("#manualPickupOriginBox");
+    if (manualBox) {
+      manualBox.style.display = manualBox.style.display === "none" ? "block" : "none";
+      if (manualBox.style.display === "block" && $("#pickupOriginInput")) {
+        $("#pickupOriginInput").focus();
+      }
+    }
+  });
+}
+if ($("#calcManualPickupDistanceBtn")) $("#calcManualPickupDistanceBtn").addEventListener("click", handleManualPickupDistance);
+
+// Checkout Form Submit
 $("#checkoutForm").addEventListener("submit", event => {
   event.preventDefault();
 
-  if (!cart.length) return;
+  if (!cart.length) {
+    showToast("Keranjang belanja kosong.");
+    return;
+  }
+
+  const subtotal = totalCart();
+  let shippingFee = 0;
+  const buyerName = $("#buyerName").value.trim();
+  const buyerPhone = $("#buyerPhone").value.trim();
+  const orderNotes = $("#orderNotes") ? $("#orderNotes").value.trim() : "";
+
+  if (selectedOrderMethod === "Delivery") {
+    if (!confirmedDelivery) {
+      showToast("Silakan tentukan dan konfirmasi titik pengantaran pada peta terlebih dahulu!");
+      $("#deliveryMap").scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    if (!confirmedDelivery.isAvailable) {
+      showToast(confirmedDelivery.reason || "Lokasi di luar area layanan pengiriman Kota Semarang.");
+      return;
+    }
+    shippingFee = confirmedDelivery.shippingFee;
+  } else {
+    // Self Pickup validation
+    const pDate = $("#pickupDate") ? $("#pickupDate").value : "";
+    const pTime = $("#pickupTime") ? $("#pickupTime").value : "";
+    if (!pDate || !pTime) {
+      showToast("Silakan tentukan tanggal dan jam perkiraan pengambilan!");
+      return;
+    }
+    shippingFee = 0;
+  }
 
   const orderId = "MM-" + Math.floor(100000 + Math.random() * 900000);
+  const extraAddress = $("#shippingAddress") ? $("#shippingAddress").value.trim() : "";
 
   currentOrder = {
     id: orderId,
-    name: $("#buyerName").value.trim(),
-    phone: $("#buyerPhone").value.trim(),
-    method: $("#deliveryMethod").value,
-    address: $("#shippingAddress").value.trim(),
-    notes: $("#orderNotes").value.trim(),
+    date: new Date().toISOString(),
+    name: buyerName,
+    phone: buyerPhone,
+    method: selectedOrderMethod,
+    subtotal: subtotal,
+    shippingFee: shippingFee,
+    total: subtotal + shippingFee,
+    notes: orderNotes,
     items: cart.map(item => ({ ...item })),
-    total: totalCart()
+    status: "Pending Payment"
   };
 
+  if (selectedOrderMethod === "Delivery") {
+    currentOrder.deliveryAddress = extraAddress ? `${confirmedDelivery.address} (${extraAddress})` : confirmedDelivery.address;
+    currentOrder.deliveryLat = confirmedDelivery.lat;
+    currentOrder.deliveryLng = confirmedDelivery.lng;
+    currentOrder.deliveryDistance = confirmedDelivery.distanceKm;
+    currentOrder.deliveryDuration = confirmedDelivery.durationMin;
+    currentOrder.mapsUrl = `https://www.google.com/maps?q=${confirmedDelivery.lat},${confirmedDelivery.lng}`;
+  } else {
+    currentOrder.pickupLocation = SELF_PICKUP_LOCATION.name;
+    currentOrder.pickupMapsUrl = SELF_PICKUP_LOCATION.mapsUrl;
+    currentOrder.pickupDate = $("#pickupDate").value;
+    currentOrder.pickupTime = $("#pickupTime").value;
+    if (checkedPickupTravel) {
+      currentOrder.pickupTravelDistance = checkedPickupTravel.distanceKm;
+      currentOrder.pickupTravelDuration = checkedPickupTravel.durationMin;
+    }
+  }
+
+  // Sync and save customer profile
+  customer = { name: buyerName, phone: buyerPhone };
+  localStorage.setItem("mmCustomer", JSON.stringify(customer));
+
+  // Save in customer order history
+  let allOrders = JSON.parse(localStorage.getItem("mmOrders") || "[]");
+  allOrders.unshift(currentOrder);
+  localStorage.setItem("mmOrders", JSON.stringify(allOrders));
+  localStorage.setItem("mmLastOrder", JSON.stringify(currentOrder));
+
+  // Update Payment Modal Badge
   const idBadge = $("#orderIdBadge");
   if (idBadge) idBadge.textContent = "ID Pesanan: #" + currentOrder.id;
 
-  $("#paymentTotal").textContent = money(currentOrder.total);
+  renderCheckoutSummary();
   closeModal("checkoutOverlay");
   openModal("paymentOverlay");
 });
 
-/* PAYMENT CONFIRMATION */
+/* ----------------------------------------------------
+   WHATSAPP ORDER CONFIRMATION
+---------------------------------------------------- */
 
 $("#confirmPayment").addEventListener("click", () => {
   if (!currentOrder) return;
@@ -681,32 +1675,66 @@ $("#confirmPayment").addEventListener("click", () => {
   const items = currentOrder.items.map(item => {
     const product = PRODUCTS.find(p => p.id === item.id);
     const options = [item.options.sugar, item.options.ice].filter(Boolean).join(", ");
-
     return `• ${product.name} x${item.qty}${options ? " (" + options + ")" : ""} = ${money(product.price * item.qty)}`;
   }).join("\n");
 
-  const methodText = currentOrder.method === "Delivery" ? "🛵 Delivery (Diantar)" : "🏪 Pickup (Ambil Sendiri)";
+  const notesLine = currentOrder.notes ? `\n📝 Catatan: ${currentOrder.notes}` : "";
+  let message = "";
 
-  const message = `Halo Miss Matcha! ♡
-Saya mau konfirmasi pesanan dari website:
+  if (currentOrder.method === "Delivery") {
+    // Template 7.A for Delivery
+    message = `Halo Miss Matcha! ♡
+Saya ingin melakukan pemesanan (Delivery) melalui website:
 
-🧾 ID Pesanan: #${currentOrder.id}
+🧾 Order ID: #${currentOrder.id}
 👤 Nama: ${currentOrder.name}
 📱 WhatsApp: ${currentOrder.phone}
-📦 Metode: ${methodText}
-${currentOrder.method === "Delivery" ? `📍 Alamat: ${currentOrder.address}\n` : ""}${currentOrder.notes ? `📝 Catatan: ${currentOrder.notes}\n` : ""}
+
 🍵 DETAIL PESANAN:
-${items}
+${items}${notesLine}
 
+💵 Subtotal Produk: ${money(currentOrder.subtotal)}
+🛵 Metode Pengiriman: Delivery
+📍 Alamat Pengiriman: ${currentOrder.deliveryAddress}
+🗺️ Link Google Maps: ${currentOrder.mapsUrl}
+📏 Estimasi Jarak: ${currentOrder.deliveryDistance} km
+📦 Ongkos Kirim: ${money(currentOrder.shippingFee)}
 💰 TOTAL PEMBAYARAN: ${money(currentOrder.total)}
+💳 Status Pembayaran: Pending Payment (Menunggu Verifikasi Transfer QRIS)
 
-Saya sudah melakukan pembayaran via QRIS. Bukti transfer saya lampirkan setelah pesan ini. Mohon diproses ya kak, terima kasih! ♡`.trim();
+To confirm your order, please share your current location through WhatsApp. This will help us verify your delivery point and ensure your order arrives at the correct address. Thank you!
 
-  localStorage.setItem("mmLastOrder", JSON.stringify({
-    ...currentOrder,
-    status: "Waiting for admin confirmation",
-    date: new Date().toISOString()
-  }));
+Bukti transfer QRIS akan saya kirimkan di chat ini. Terima kasih! ♡`.trim();
+
+  } else {
+    // Template 7.B for Self Pickup
+    const travelInfo = currentOrder.pickupTravelDistance
+      ? `📏 Estimasi Jarak Tempuh: ${currentOrder.pickupTravelDistance} km\n⏱️ Estimasi Waktu Tempuh: ~${formatDuration(currentOrder.pickupTravelDuration)}\n`
+      : "";
+
+    message = `Halo Miss Matcha! ♡
+Saya ingin melakukan pemesanan (Self Pickup) melalui website:
+
+🧾 Order ID: #${currentOrder.id}
+👤 Nama: ${currentOrder.name}
+📱 WhatsApp: ${currentOrder.phone}
+
+🍵 DETAIL PESANAN:
+${items}${notesLine}
+
+💵 Subtotal Produk: ${money(currentOrder.subtotal)}
+🏪 Metode Pengiriman: Self Pickup
+🏠 Lokasi Pickup: ${currentOrder.pickupLocation}
+🗺️ Google Maps Location: ${currentOrder.pickupMapsUrl}
+${travelInfo}📅 Jadwal Pickup: ${currentOrder.pickupDate} jam ${currentOrder.pickupTime} WIB
+📦 Ongkos Kirim: Rp0
+💰 TOTAL PEMBAYARAN: ${money(currentOrder.total)}
+💳 Status Pembayaran: Pending Payment (Menunggu Verifikasi Transfer QRIS)
+
+Thank you for ordering from Miss Matcha! Your selected pickup location is Kos Ning House, Galangsewu, Tembalang, Semarang. Please confirm your preferred pickup schedule through this WhatsApp conversation. We look forward to seeing you!
+
+Bukti transfer QRIS akan saya kirimkan di chat ini. Terima kasih! ♡`.trim();
+  }
 
   const url = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(message)}`;
   window.open(url, "_blank");
@@ -715,10 +1743,210 @@ Saya sudah melakukan pembayaran via QRIS. Bukti transfer saya lampirkan setelah 
   saveCart();
   currentOrder = null;
   closeModal("paymentOverlay");
-  showToast("Pesanan berhasil dibuat! Membuka WhatsApp... ♡");
+  showToast("Pesanan dibuat! Membuka WhatsApp untuk konfirmasi... ♡");
 });
 
-/* CLOSE BUTTONS */
+/* ----------------------------------------------------
+   ADMIN DASHBOARD MODULE
+---------------------------------------------------- */
+
+const ORDER_STATUS_LIST = [
+  "Pending Payment",
+  "Payment Verified",
+  "Processing",
+  "Ready for Pickup / Ready for Delivery",
+  "On Delivery",
+  "Completed",
+  "Cancelled"
+];
+
+function getStatusBadgeClass(status) {
+  switch (status) {
+    case "Pending Payment": return "status-pending";
+    case "Payment Verified": return "status-verified";
+    case "Processing": return "status-processing";
+    case "Ready for Pickup / Ready for Delivery": return "status-ready";
+    case "On Delivery": return "status-delivery";
+    case "Completed": return "status-completed";
+    case "Cancelled": return "status-cancelled";
+    default: return "status-pending";
+  }
+}
+
+function formatWaPhone(phone) {
+  let digits = (phone || "").replace(/\D/g, "");
+  if (digits.startsWith("0")) {
+    digits = "62" + digits.slice(1);
+  }
+  return digits;
+}
+
+function renderAdminOrders() {
+  const container = $("#adminOrdersList");
+  if (!container) return;
+
+  const allOrders = JSON.parse(localStorage.getItem("mmOrders") || "[]");
+  const countEl = $("#adminOrdersCount");
+  if (countEl) countEl.textContent = allOrders.length;
+
+  const filterStatus = $("#adminStatusFilter") ? $("#adminStatusFilter").value : "all";
+  const filtered = filterStatus === "all" ? allOrders : allOrders.filter(o => o.status === filterStatus);
+
+  if (!filtered.length) {
+    container.innerHTML = `<div class="empty">Belum ada pesanan ${filterStatus !== "all" ? `dengan status "${filterStatus}"` : ""}.</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map(order => {
+    const isDelivery = order.method === "Delivery";
+    const dateFormatted = new Date(order.date || Date.now()).toLocaleString("id-ID");
+    const itemsList = (order.items || []).map(i => {
+      const p = PRODUCTS.find(prod => prod.id === i.id);
+      const opts = [i.options?.sugar, i.options?.ice].filter(Boolean).join(", ");
+      return `${p?.name || "Item"} x${i.qty}${opts ? ` (${opts})` : ""}`;
+    }).join(" · ");
+
+    return `
+      <div class="order-card" data-order-id="${order.id}">
+        <div class="order-card-header">
+          <div>
+            <b>#${order.id}</b> · <small style="color:var(--muted);">${dateFormatted}</small>
+          </div>
+          <span class="order-status-badge ${getStatusBadgeClass(order.status)}">${order.status}</span>
+        </div>
+        <div class="order-card-body">
+          <p>👤 <b>${order.name}</b> (${order.phone})</p>
+          <p>📦 <b>${order.method}</b> · ${isDelivery ? `Alamat: ${order.deliveryAddress} (<a href="${order.mapsUrl}" target="_blank" rel="noopener" style="color:var(--pink);">Buka Maps ↗</a>) · Jarak: ${order.deliveryDistance} km` : `Pickup di Kos Ning House · Jadwal: ${order.pickupDate} jam ${order.pickupTime} WIB (<a href="${order.pickupMapsUrl}" target="_blank" rel="noopener" style="color:var(--pink);">Buka Maps ↗</a>)`}</p>
+          ${!isDelivery && order.pickupTravelDistance ? `<p>🚗 Estimasi perjalanan pelanggan: ${order.pickupTravelDistance} km (~${formatDuration(order.pickupTravelDuration)})</p>` : ""}
+          <p>🍵 <b>Pesanan:</b> ${itemsList}</p>
+          <p>💵 <b>Subtotal:</b> ${money(order.subtotal || 0)} · <b>Ongkir:</b> ${money(order.shippingFee || 0)} · <b style="color:var(--pink);">Total: ${money(order.total || 0)}</b></p>
+          ${order.notes ? `<p style="color:var(--muted);font-style:italic;">Catatan: "${order.notes}"</p>` : ""}
+        </div>
+        <div class="order-card-footer" style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);">
+          <label style="font-size:11px;margin:0;">Ubah Status:
+            <select class="admin-status-change" data-id="${order.id}" style="padding:4px 8px;font-size:11px;margin-left:6px;width:auto;">
+              ${ORDER_STATUS_LIST.map(st => `
+                <option value="${st}" ${st === order.status ? "selected" : ""}>${st}</option>
+              `).join("")}
+            </select>
+          </label>
+          <a href="https://wa.me/${formatWaPhone(order.phone)}" target="_blank" rel="noopener" class="button outline small-btn" style="padding:4px 10px;font-size:10px;">
+            Hubungi Customer 💬
+          </a>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  // Attach status change events
+  container.querySelectorAll(".admin-status-change").forEach(select => {
+    select.addEventListener("change", (e) => {
+      const ordId = e.target.dataset.id;
+      const newStatus = e.target.value;
+      const orders = JSON.parse(localStorage.getItem("mmOrders") || "[]");
+      const target = orders.find(o => o.id === ordId);
+      if (target) {
+        target.status = newStatus;
+        localStorage.setItem("mmOrders", JSON.stringify(orders));
+        showToast(`Status pesanan #${ordId} diperbarui menjadi "${newStatus}"`);
+        renderAdminOrders();
+      }
+    });
+  });
+}
+
+function renderIntegrationStatus() {
+  const statusBox = $("#integrationStatusList");
+  if (!statusBox) return;
+
+  const hasBrowserKey = Boolean(getEffectiveGoogleMapsKey());
+  const hasRoutesServerKey = runtimePublicConfig.hasRoutesServerKey;
+  const hasPaymentGw = runtimePublicConfig.paymentGatewayConfigured;
+  const hasDb = runtimePublicConfig.databaseConfigured;
+
+  statusBox.innerHTML = `
+    <p style="margin:0 0 6px;"><b>Checklist Konfigurasi Env / API:</b></p>
+    <p style="margin:2px 0;">• <b>Google Maps JS & Places API:</b> ${hasBrowserKey ? "✅ Aktif" : "⚠️ Belum diisi (menggunakan OpenStreetMap + Nominatim fallback) — set <code>GOOGLE_MAPS_BROWSER_KEY</code>"}</p>
+    <p style="margin:2px 0;">• <b>Google Routes API v2:</b> ${hasRoutesServerKey ? "✅ Aktif via /api/routes" : "⚠️ Belum dikonfigurasi (menggunakan OSRM road routing fallback) — set <code>GOOGLE_ROUTES_SERVER_KEY</code>"}</p>
+    <p style="margin:2px 0;">• <b>QRIS Payment Gateway:</b> ${hasPaymentGw ? `✅ ${runtimePublicConfig.paymentProvider}` : "⚠️ QRIS Statis + Verifikasi Manual WhatsApp — set <code>PAYMENT_GATEWAY_SERVER_KEY</code> untuk dinamis"}</p>
+    <p style="margin:2px 0;">• <b>Database Pesanan:</b> ${hasDb ? "✅ Terhubung ke External DB" : "ℹ️ Browser localStorage (<code>mmOrders</code>) — set <code>DATABASE_URL</code> untuk cloud DB"}</p>
+  `;
+}
+
+function loadAdminSettings() {
+  const cfg = getShippingConfig();
+  if ($("#rateTier1")) $("#rateTier1").value = cfg.tier1_fee;
+  if ($("#rateTier2")) $("#rateTier2").value = cfg.tier2_fee;
+  if ($("#rateTier3")) $("#rateTier3").value = cfg.tier3_fee;
+  if ($("#rateTier4")) $("#rateTier4").value = cfg.tier4_fee;
+  if ($("#rateTier5")) $("#rateTier5").value = cfg.tier5_fee;
+  if ($("#rateMaxKm")) $("#rateMaxKm").value = cfg.max_km;
+  if ($("#adminGmapsKey")) $("#adminGmapsKey").value = cfg.gmaps_api_key || "";
+  renderIntegrationStatus();
+}
+
+function openAdminDashboard() {
+  renderAdminOrders();
+  loadAdminSettings();
+  openModal("adminOverlay");
+}
+
+// Admin Tab switching
+document.querySelectorAll(".admin-tab").forEach(tab => {
+  tab.addEventListener("click", (e) => {
+    document.querySelectorAll(".admin-tab").forEach(t => t.classList.remove("active"));
+    e.target.classList.add("active");
+    const target = e.target.dataset.tab;
+    if (target === "orders") {
+      $("#adminTabOrders").style.display = "block";
+      $("#adminTabSettings").style.display = "none";
+      renderAdminOrders();
+    } else {
+      $("#adminTabOrders").style.display = "none";
+      $("#adminTabSettings").style.display = "block";
+      loadAdminSettings();
+    }
+  });
+});
+
+if ($("#adminStatusFilter")) $("#adminStatusFilter").addEventListener("change", renderAdminOrders);
+if ($("#adminRefreshBtn")) $("#adminRefreshBtn").addEventListener("click", () => {
+  renderAdminOrders();
+  showToast("Daftar pesanan diperbarui.");
+});
+
+if ($("#adminSettingsForm")) {
+  $("#adminSettingsForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const newCfg = {
+      tier1_max: 3, tier1_fee: Number($("#rateTier1").value) || 8000,
+      tier2_max: 6, tier2_fee: Number($("#rateTier2").value) || 12000,
+      tier3_max: 9, tier3_fee: Number($("#rateTier3").value) || 16000,
+      tier4_max: 12, tier4_fee: Number($("#rateTier4").value) || 20000,
+      tier5_max: 15, tier5_fee: Number($("#rateTier5").value) || 25000,
+      max_km: Number($("#rateMaxKm").value) || 15,
+      gmaps_api_key: ($("#adminGmapsKey").value || "").trim()
+    };
+    saveShippingConfig(newCfg);
+    googleMapInstance = null;
+    googleMarkerInstance = null;
+    googlePlacesAttached = false;
+    googleMapsLoadingPromise = null;
+    renderIntegrationStatus();
+    showToast("Pengaturan ongkos kirim & Maps API berhasil disimpan!");
+  });
+}
+
+// Admin Open Buttons
+if ($("#adminButton")) $("#adminButton").addEventListener("click", openAdminDashboard);
+if ($("#footerAdminLink")) $("#footerAdminLink").addEventListener("click", (e) => {
+  e.preventDefault();
+  openAdminDashboard();
+});
+
+/* ----------------------------------------------------
+   CLOSE BUTTONS & ROUTING
+---------------------------------------------------- */
 
 document.querySelectorAll("[data-close]").forEach(button => {
   button.addEventListener("click", () => closeModal(button.dataset.close));
@@ -734,4 +1962,12 @@ document.querySelectorAll(".overlay").forEach(overlay => {
 
 $("#year").textContent = new Date().getFullYear();
 renderCart();
-navigate(location.hash.slice(1) || "home");
+fetchPublicConfig();
+
+// Check if direct admin url hash
+if (location.hash === "#admin") {
+  openAdminDashboard();
+  navigate("home");
+} else {
+  navigate(location.hash.slice(1) || "home");
+}
