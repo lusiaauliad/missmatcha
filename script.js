@@ -64,6 +64,50 @@ const $ = selector => document.querySelector(selector);
 let cart = JSON.parse(localStorage.getItem("mmCart") || "[]");
 let customer = JSON.parse(localStorage.getItem("mmCustomer") || "null");
 let currentOrder = null;
+
+/* ----------------------------------------------------
+   GOOGLE ANALYTICS 4 — HELPER EVENT
+---------------------------------------------------- */
+function track(eventName, params = {}) {
+  try {
+    if (typeof gtag === "function") gtag("event", eventName, params);
+  } catch (e) { /* abaikan error tracking */ }
+}
+
+function gaItem(product, qty = 1, options = {}) {
+  const variant = [options.sugar, options.ice].filter(Boolean).join(" / ");
+  return {
+    item_id: product.id,
+    item_name: product.name,
+    price: Number(product.price) || 0,
+    quantity: qty,
+    ...(variant ? { item_variant: variant } : {})
+  };
+}
+
+function gaCartItems() {
+  return cart.map(item => {
+    const product = PRODUCTS.find(p => p.id === item.id);
+    return product ? gaItem(product, item.qty, item.options || {}) : null;
+  }).filter(Boolean);
+}
+
+/* A/B test tombol hero (Eksperimen 1): A = "Shop Now", B = "Pesan Sekarang" */
+const CTA_VARIANT = (() => {
+  try {
+    let v = localStorage.getItem("mmCtaVariant");
+    if (v !== "A" && v !== "B") {
+      v = Math.random() < 0.5 ? "A" : "B";
+      localStorage.setItem("mmCtaVariant", v);
+    }
+    return v;
+  } catch (e) {
+    return "A";
+  }
+})();
+const HERO_CTA_TEXT = CTA_VARIANT === "B" ? "Pesan Sekarang ↗" : "Shop Now ↗";
+if (typeof gtag === "function") gtag("set", "user_properties", { cta_variant: CTA_VARIANT });
+let ctaViewTracked = false;
 let currentFilter = "all";
 let trackerPollInterval = null;
 let trackerBannerTimeout = null;
@@ -251,7 +295,7 @@ function homePage() {
             Made with love in Semarang, for your everyday matcha ritual.
           </p>
           <div class="hero-buttons">
-            <a href="#shop" data-page="shop" class="button pink">Shop Now ↗</a>
+            <a href="#shop" data-page="shop" data-cta="hero" class="button pink">${HERO_CTA_TEXT}</a>
             <a href="#shop" data-page="shop" class="button outline">Lihat Menu</a>
           </div>
         </div>
@@ -566,6 +610,11 @@ function navigate(page) {
 
   $("#app").innerHTML = pages[page]();
 
+  if (page === "home" && !ctaViewTracked) {
+    ctaViewTracked = true;
+    track("cta_view", { cta_variant: CTA_VARIANT });
+  }
+
   document.querySelectorAll("[data-page]").forEach(link => {
     link.classList.toggle("active", link.dataset.page === page);
   });
@@ -596,6 +645,8 @@ $("#menuToggle").addEventListener("click", () => {
 function openProduct(id) {
   const product = PRODUCTS.find(item => item.id === id);
   if (!product) return;
+
+  track("view_item", { currency: "IDR", value: Number(product.price) || 0, items: [gaItem(product)] });
 
   const isDrink = product.category === "drink";
   const maxStock = typeof product.stock_qty === "number" ? product.stock_qty : 50;
@@ -692,9 +743,11 @@ function addToCart(id, options = {}, qty = 1) {
   else cart.push({ key, id, options, qty });
 
   saveCart();
-  if (typeof gtag === 'function') {
-    gtag('event', 'add_to_cart', { currency: 'IDR' });
-  }
+  track("add_to_cart", {
+    currency: "IDR",
+    value: (Number(product.price) || 0) * qty,
+    items: [gaItem(product, qty, options)]
+  });
   showToast("Added to your cart ♡");
 }
 
@@ -1791,6 +1844,8 @@ $("#goCheckout").addEventListener("click", () => {
 
   closeModal("cartOverlay");
 
+  track("begin_checkout", { currency: "IDR", value: totalCart(), items: gaCartItems() });
+
   // Option B: Check if customer details exist. If not, open My Account first as step in checkout
   if (!customer || !customer.name || !customer.phone) {
     openAccountModal(true);
@@ -1930,8 +1985,6 @@ $("#checkoutForm").addEventListener("submit", async event => {
         orderPayload.subtotal = apiData.order.subtotal;
         orderPayload.shippingFee = apiData.order.shipping_fee;
         orderPayload.total = apiData.order.total;
-        cart = [];
-        saveCart();
       }
     }
   } catch (err) {
@@ -1974,8 +2027,21 @@ $("#checkoutForm").addEventListener("submit", async event => {
     if ($("#qrisPlaceholder")) $("#qrisPlaceholder").style.display = "none";
   }
 
+  track("add_payment_info", {
+    currency: "IDR",
+    value: currentOrder.total,
+    payment_type: "QRIS",
+    items: gaCartItems()
+  });
+
   closeModal("checkoutOverlay");
   openModal("paymentOverlay");
+
+  // Keranjang dikosongkan SETELAH ringkasan pembayaran tampil (perbaikan total Rp0)
+  if (persistedId) {
+    cart = [];
+    saveCart();
+  }
 });
 
 /* ----------------------------------------------------
@@ -2048,6 +2114,20 @@ Thank you for ordering from Miss Matcha! Your selected pickup location is Kos Ni
 
 Bukti transfer QRIS akan saya kirimkan di chat ini. Terima kasih! ♡`.trim();
   }
+
+  // "purchase" = pesanan dikonfirmasi via WhatsApp (pembayaran tetap diverifikasi admin)
+  track("purchase", {
+    transaction_id: currentOrder.id,
+    currency: "IDR",
+    value: currentOrder.subtotal ?? currentOrder.total,
+    shipping: currentOrder.shippingFee ?? 0,
+    payment_type: "QRIS",
+    items: (currentOrder.items || []).map(item => {
+      const product = PRODUCTS.find(p => p.id === item.id);
+      return product ? gaItem(product, item.qty, item.options || {}) : null;
+    }).filter(Boolean)
+  });
+  track("whatsapp_click", { link_location: "konfirmasi_pesanan" });
 
   const url = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(message)}`;
   window.open(url, "_blank");
@@ -2137,3 +2217,17 @@ function generateDynamicQRIS(staticQrisString, nominal) {
   const newCRC = calculateCRC16(qris);
   return qris + newCRC;
 }
+
+/* ----------------------------------------------------
+   GA4 — KLIK WHATSAPP & TOMBOL HERO
+---------------------------------------------------- */
+document.addEventListener("click", event => {
+  const cta = event.target.closest('[data-cta="hero"]');
+  if (cta) track("cta_click", { cta_variant: CTA_VARIANT });
+
+  const wa = event.target.closest('a[href*="wa.me"], a[href*="whatsapp.com"]');
+  if (wa) {
+    const area = wa.closest("[id]");
+    track("whatsapp_click", { link_location: wa.id || (area ? area.id : "lainnya") });
+  }
+});
